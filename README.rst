@@ -65,9 +65,10 @@ pysteps - Python framework for short-term ensemble prediction systems
    :alt: Codacy Badge
    :target: https://app.codacy.com/gh/pySTEPS/pysteps?utm_source=github.com&utm_medium=referral&utm_content=pySTEPS/pysteps&utm_campaign=Badge_Grade
 
-.. |zenodo| image:: https://zenodo.org/badge/140263418.svg
+.. |zenodo| image:: https://zenodo.org/badge/DOI/10.5281/zenodo.2631910.svg
    :alt: DOI
-   :target: https://zenodo.org/badge/latestdoi/140263418
+   :target: https://doi.org/10.5281/zenodo.2631910
+   
 
 .. end-badges
 
