@@ -83,7 +83,7 @@ doc = [
 
 [dependency-groups]
 dev = [
-    "bandit",
+    "bandit[sarif]",
     "pre-commit",
     "pytest",
     "pytest-cov",
