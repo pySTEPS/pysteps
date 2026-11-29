@@ -1713,7 +1713,7 @@ wheels = [
 
 [[package]]
 name = "pysteps"
-version = "2.0.0rc4"
+version = "2.0.0rc6"
 source = { editable = "." }
 dependencies = [
     { name = "jsmin" },
