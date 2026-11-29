@@ -2,9 +2,9 @@ name: Test pysteps
 
 on:
   push:
-    branches: [ main, v1.x ]
+    branches: [ main ]
   pull_request:
-    branches: [ main, v1.x ]
+    branches: [ main ]
 
 permissions:
   contents: read
@@ -55,9 +55,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Install uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
-      - name: Sync uv
-        run: uv sync --only-dev --frozen
-      - name: Build pysteps-nwp-importers
+      - name: Build pysteps
         run: uv build
 
   unit_tests:
