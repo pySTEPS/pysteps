@@ -1,44 +1,68 @@
 name: Test pysteps
 
 on:
-  # Triggers the workflow on push or pull request events to the main branch
   push:
-    branches:
-      - main
+    branches: [ main, v1.x ]
   pull_request:
-    branches:
-      - main
+    branches: [ main, v1.x ]
 
 permissions:
   contents: read
 
 jobs:
 
-  formatting_checks:
-    name: Check formatting
+  analyze:
+    name: Run Bandit
+    runs-on: ubuntu-latest
+
+    permissions:
+      security-events: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+      - name: Sync uv
+        run: uv sync --only-dev --frozen
+      - name: Run bandit
+        run: uv run bandit -c pyproject.toml -r -f sarif -o results.sarif .
+        continue-on-error: true
+      - name: Upload SARIF file
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934
+        with:
+          sarif_file: results.sarif
+
+  lint:
+    name: Run Ruff
     runs-on: ubuntu-latest
 
     steps:
-      -   uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      -   name: Install uv
-          uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
-      -   name: Sync uv
-          working-directory: ${{github.workspace}}
-          run: uv sync --only-dev --frozen
-      -   name: Run bandit
-          working-directory: ${{github.workspace}}
-          run: uv run bandit -c pyproject.toml -r .
-      -   name: Run import sorter
-          working-directory: ${{github.workspace}}
-          run: uv run --no-sync ruff check
-      -   name: Run ruff
-          working-directory: ${{github.workspace}}
-          run: uv run --no-sync ruff format --check
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+      - name: Sync uv
+        run: uv sync --only-dev --frozen
+      - name: Run Ruff check
+        run: uv run --no-sync ruff check
+      - name: Run Ruff format
+        run: uv run --no-sync ruff format --check
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+      - name: Sync uv
+        run: uv sync --only-dev --frozen
+      - name: Build pysteps-nwp-importers
+        run: uv build
 
   unit_tests:
     name: Unit Tests (${{ matrix.python-version }}, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    needs: formatting_checks
 
     strategy:
       fail-fast: false
