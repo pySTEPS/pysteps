@@ -136,8 +136,6 @@ def save_skill(
         # Remove oldest if the number of entries exceeds the window length.
         if past_skill.shape[0] > window_length:
             past_skill = np.delete(past_skill, 0, axis=0)
-        # FIXME also write out last_validtime.date() in this file?
-        # In that case it will need pickling or netcdf.
         # Write out the past skill within the rolling window.
         np.save(past_skill_file, past_skill)
         # Reset statistics for today.
