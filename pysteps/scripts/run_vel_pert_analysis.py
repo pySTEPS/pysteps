@@ -4,7 +4,7 @@ are done by comparing initial motion fields to those estimated in the future.
 For a description of the method, see :cite:`BPS2006`."""
 
 import argparse
-import pickle
+import json
 from datetime import datetime, timedelta
 
 import numpy as np
@@ -125,8 +125,8 @@ dates = sorted(motionfields.keys())
 if args.accum is None:
     results = {}
 else:
-    with open(args.accum, "rb") as f:
-        results = pickle.load(f)
+    with open(args.accum) as f:
+        results = {float(lt): v for lt, v in json.load(f).items()}
 
 for i, date1 in enumerate(dates):
     V1 = motionfields[date1].astype(float)
@@ -174,7 +174,7 @@ for i, date1 in enumerate(dates):
         results[lt]["dp_par_sq_sum"] += np.sum(DP_par**2)
         results[lt]["dp_perp_sum"] += np.sum(DP_perp)
         results[lt]["dp_perp_sq_sum"] += np.sum(DP_perp**2)
-        results[lt]["n_samples"] += n_samples
+        results[lt]["n_samples"] += int(n_samples)
 
-with open("%s" % args.outfile, "wb") as f:
-    pickle.dump(results, f)
+with open(args.outfile, "w") as f:
+    json.dump(results, f, indent=2)
