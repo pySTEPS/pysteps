@@ -10,20 +10,29 @@ main_loop_arg_names = (
     "ensemble",
     "num_ensemble_members",
     "velocity_perturbations",
+    "return_output",
+    "measure_time",
 )
 
 # TODO: add tests for callback and other untested options
 main_loop_arg_values = [
-    (6, False, 0, False),
-    ([0.5, 1.5], False, 0, False),
-    (6, True, 2, False),
-    (6, True, 2, True),
+    (6, False, 0, False, True, False),
+    ([0.5, 1.5], False, 0, False, True, False),
+    (6, True, 2, False, True, False),
+    (6, True, 2, True, True, False),
+    (6, False, 0, False, True, True),
+    (6, False, 0, False, False, True),
 ]
 
 
 @pytest.mark.parametrize(main_loop_arg_names, main_loop_arg_values)
 def test_nowcast_main_loop(
-    timesteps, ensemble, num_ensemble_members, velocity_perturbations
+    timesteps,
+    ensemble,
+    num_ensemble_members,
+    velocity_perturbations,
+    return_output,
+    measure_time,
 ):
     """Test the nowcast_main_loop function."""
     dataset = get_precipitation_fields(
@@ -50,7 +59,7 @@ def test_nowcast_main_loop(
 
         return precip_out, state
 
-    nowcast_utils.nowcast_main_loop(
+    precip_forecast = nowcast_utils.nowcast_main_loop(
         precip,
         velocity,
         state,
@@ -59,4 +68,11 @@ def test_nowcast_main_loop(
         func,
         ensemble=ensemble,
         num_ensemble_members=num_ensemble_members,
+        return_output=return_output,
+        measure_time=measure_time,
     )
+
+    # With measure_time, the loop time is returned also when there is no output.
+    if measure_time:
+        precip_forecast, _ = precip_forecast
+    assert (precip_forecast is None) == (not return_output)
