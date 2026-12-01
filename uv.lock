@@ -1808,7 +1808,7 @@ requires-dist = [
     { name = "pygrib", marker = "extra == 'doc'" },
     { name = "pygrib", marker = "extra == 'pygrib'" },
     { name = "pyproj" },
-    { name = "pysteps-nwp-importers", marker = "extra == 'doc'", git = "https://github.com/pySTEPS/pysteps-nwp-importers?branch=adapt-to-pysteps-v2" },
+    { name = "pysteps-nwp-importers", marker = "extra == 'doc'", specifier = ">=2" },
     { name = "pywavelets", marker = "extra == 'optional'" },
     { name = "rasterio", marker = "extra == 'optional'" },
     { name = "rioxarray", marker = "extra == 'optional'", specifier = ">=0.19.0" },
@@ -1838,8 +1838,8 @@ dev = [
 
 [[package]]
 name = "pysteps-nwp-importers"
-version = "2.0.0rc1"
-source = { git = "https://github.com/pySTEPS/pysteps-nwp-importers?branch=adapt-to-pysteps-v2#d0c5475bb23b88fb63b2afb2f1c0c342a6c96467" }
+version = "2.0.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "netcdf4" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -1848,6 +1848,10 @@ dependencies = [
     { name = "pyproj", version = "3.8.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pysteps" },
     { name = "xarray" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/51/ba/05b92bdd00dcbc4050c1bf528395249244f8fdcb9b1c55daedc74eb6520b/pysteps_nwp_importers-2.0.0.tar.gz", hash = "sha256:fe78796ff730842a02e87b1338500a2430e95015c58192e2f5bb151266f6f3a7", size = 18223, upload-time = "2026-11-30T22:11:37.101Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c6/e8/1d59fc932ededfc02f4dbb64082430d07318031fc8bb95579daf17dd6222/pysteps_nwp_importers-2.0.0-py3-none-any.whl", hash = "sha256:685a91c6928eadc0f9b99835b6f8d678045de95652b3c86c49dc10c45a0252da", size = 24794, upload-time = "2026-11-30T22:11:36.045Z" },
 ]
 
 [[package]]
