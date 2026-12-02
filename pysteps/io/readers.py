@@ -54,7 +54,7 @@ def read_timeseries(inputfns, importer, timestep=None, **kwargs) -> xr.Dataset |
     else:
         if len(inputfns[0]) == 0:
             return None
-        for ifn in inputfns[0]:
+        for i_ref, ifn in enumerate(inputfns[0]):
             if ifn is not None:
                 dataset_ref = importer(ifn, **kwargs)
                 break
@@ -86,7 +86,8 @@ def read_timeseries(inputfns, importer, timestep=None, **kwargs) -> xr.Dataset |
     datasets = []
     for i, ifn in enumerate(inputfns[0]):
         if ifn is not None:
-            dataset_ = importer(ifn, **kwargs)
+            # The reference dataset is already imported
+            dataset_ = dataset_ref if i == i_ref else importer(ifn, **kwargs)
             precip_var = dataset_.attrs["precip_var"]
             precip_var_ref = dataset_ref.attrs["precip_var"]
 
