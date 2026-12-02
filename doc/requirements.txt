@@ -6,6 +6,6 @@ sphinx_gallery
 scikit-image
 scikit-learn
 pandas
-git+https://github.com/pySTEPS/pysteps-nwp-importers.git@main#egg=pysteps_nwp_importers
+pysteps-nwp-importers<2
 pygrib
 h5py
