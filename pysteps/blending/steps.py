@@ -1918,8 +1918,7 @@ class StepsBlendingNowcaster:
         return np.stack(
             [self.__velocity_models_x[:, t], self.__velocity_models_y[:, t]],
             axis=1,
-            dtype=np.float64,
-        )
+        ).astype(np.float64, copy=False)
 
     def __find_nowcast_NWP_combination(self, t):
         """
