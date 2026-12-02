@@ -485,7 +485,12 @@ class StepsBlendingNowcaster:
         model_times = radar_dataset.time.isel(
             time=-1
         ).values + timesteps_seconds.astype("timedelta64[s]")
-        model_dataset = model_dataset.sel(time=model_times)
+        # creates a view instead of a copy
+        sliced = model_dataset.sel(time=slice(model_times[0], model_times[-1]))
+        if np.array_equal(sliced.time.values, model_times):
+            model_dataset = sliced
+        else:
+            model_dataset = model_dataset.sel(time=model_times)
 
         self.__precip = radar_dataset[radar_precip_var].values
         # XR: don't extract to dict but pass dataset
