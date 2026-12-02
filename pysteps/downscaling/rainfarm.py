@@ -227,7 +227,7 @@ def downscale(
 
     Parameters
     ----------
-    precip: xarray.Dataset
+    precip_dataset: xarray.Dataset
         Xarray dataset containing the input field.
         The input is expected to contain rain rate values.
         All values are required to be finite.
@@ -248,9 +248,9 @@ def downscale(
 
     Returns
     -------
-    precip_highres: ndarray
-        Array of shape (m * ds_factor, n * ds_factor) containing
-        the downscaled field.
+    precip_highres_dataset: xarray.Dataset
+        Xarray dataset containing the downscaled field of shape
+        (m * ds_factor, n * ds_factor).
     alpha: float
         Returned only when ``return_alpha=True``.
 

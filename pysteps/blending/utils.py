@@ -8,13 +8,11 @@ Module with common utilities used by the blending methods.
 .. autosummary::
     :toctree: ../generated/
 
-    stack_cascades
     blend_cascades
     recompose_cascade
     blend_optical_flows
     decompose_NWP
-    compute_store_nwp_motion
-    load_NWP
+    preprocess_nwp_data
     compute_smooth_dilated_mask
 """
 
@@ -213,24 +211,15 @@ def decompose_NWP(
     compute_stats=True,
     compact_output=True,
 ) -> xr.Dataset:
-    """Decomposes the NWP forecast data into cascades and saves it in
-    a netCDF file
+    """Decomposes the NWP forecast data into cascades
 
     Parameters
     ----------
-    R_NWP: array-like
-        Array of dimension (n_timesteps, x, y) containing the precipitation forecast
+    precip_nwp_dataset: xarray.Dataset
+        Dataset with the dimensions (time, y, x) containing the precipitation forecast
         from some NWP model.
-    NWP_model: str
-        The name of the NWP model
-    analysis_time: numpy.datetime64
-        The analysis time of the NWP forecast. The analysis time is assumed to be a
-        numpy.datetime64 type as imported by the pysteps importer
-    output_path: str
-        The location where to save the file with the NWP cascade. Defaults to the
-        path_workdir specified in the rcparams file.
     num_cascade_levels: int, optional
-        The number of frequency bands to use. Must be greater than 2. Defaults to 8.
+        The number of frequency bands to use. Must be greater than 2. Defaults to 6.
     num_workers: int, optional
         The number of workers to use for parallel computation. Applicable if dask
         is enabled or pyFFTW is used for computing the FFT. When num_workers>1, it
@@ -256,7 +245,7 @@ def decompose_NWP(
         Requires that compute_stats is True. Implies that compute_stats is True.
         Defaults to False.
     compute_stats: bool, optional
-        If True, the output dictionary contains the keys "means" and "stds"
+        If True, the output dataset contains the variables "means" and "stds"
         for the mean and standard deviation of each output cascade level.
         Defaults to False.
     compact_output: bool, optional
@@ -388,8 +377,8 @@ def preprocess_nwp_data(
     nwp_model: str
         The name of the NWP model.
     output_path: str, optional
-        The location where to save the netcdf file with the NWP velocity fields. Defaults
-        to the path_workdir specified in the rcparams file.
+        The location where to save the netcdf file with the NWP velocity fields. If
+        None, the dataset is returned instead.
     decompose_nwp: bool
         Defines wether or not the NWP needs to be decomposed before storing. This can
         be beneficial for performance, because then the decomposition does not need
@@ -400,7 +389,10 @@ def preprocess_nwp_data(
 
     Returns
     -------
-    Nothing
+    xarray.Dataset or None
+        The dataset with the velocity fields (and the decomposed precip data) added
+        if output_path is None. Otherwise, the dataset is saved to a netcdf file and
+        None is returned.
     """
 
     if not NETCDF4_IMPORTED:

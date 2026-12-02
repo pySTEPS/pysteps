@@ -8,15 +8,15 @@ computing the motion field.
 
 The methods in the motion module implement the following interface:
 
-    ``motion_method(precip, **keywords)``
+    ``motion_method(dataset, **keywords)``
 
-where precip is a (T,m,n) array containing a sequence of T two-dimensional input
-images of shape (m,n). The first dimension represents the images time dimension
-and the value of T depends on the type of the method.
+where dataset is an xarray dataset as described in the documentation of
+:py:mod:`pysteps.io.importers`, containing a sequence of T two-dimensional input
+images of shape (m,n). The value of T depends on the type of the method.
 
-The output is a three-dimensional array (2,m,n) containing the dense x- and
-y-components of the motion field in units of pixels / timestep as given by the
-input array R.
+The output is the input dataset with the dense x- and y-components of the motion
+field in units of pixels / timestep added in the ``velocity_x`` and ``velocity_y``
+data variables.
 
 .. autosummary::
     :toctree: ../generated/

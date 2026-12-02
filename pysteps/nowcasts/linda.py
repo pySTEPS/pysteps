@@ -94,15 +94,13 @@ def forecast(
 
     Parameters
     ----------
-    precip: array_like
-        Array of shape (ari_order + 2, m, n) containing the input rain rate
-        or reflectivity fields (in linear scale) ordered by timestamp from
-        oldest to newest. The time steps between the inputs are assumed to be
-        regular.
-    velocity: array_like
-        Array of shape (2, m, n) containing the x- and y-components of the
-        advection field. The velocities are assumed to represent one time step
-        between the inputs.
+    dataset: xarray.Dataset
+        Input dataset as described in the documentation of
+        :py:mod:`pysteps.io.importers`. It has to contain the ``velocity_x`` and
+        ``velocity_y`` data variables, as well as rain rate or reflectivity fields (in
+        linear scale) in the precipitation data variable. The time dimension of the
+        dataset has to be size ``ari_order + 2`` and the precipitation variable has to
+        have this dimension.
     timesteps: int or list of floats
         Number of time steps to forecast or a list of time steps. If a list is
         given, the values are assumed to be relative to the input time step and
@@ -198,14 +196,14 @@ def forecast(
 
     Returns
     -------
-    out: numpy.ndarray
-        A four-dimensional array of shape (n_ens_members, len(timesteps), m, n)
+    out: xarray.Dataset
+        A dataset as described in the documentation of :py:mod:`pysteps.io.importers`
         containing a time series of forecast precipitation fields for each
-        ensemble member. If add_perturbations is False, the first dimension is
+        ensemble member. If add_perturbations is False, the ensemble dimension is
         dropped. The time series starts from t0 + timestep, where timestep is
-        taken from the input fields. If measure_time is True, the return value
-        is a three-element tuple containing the nowcast array, the initialization
-        time of the nowcast generator and the time used in the main loop
+        taken from the metadata of the time coordinate. If measure_time is True, the
+        return value is a three-element tuple containing the nowcast dataset, the
+        initialization time of the nowcast generator and the time used in the main loop
         (seconds). If return_output is set to False, a single None value is
         returned instead.
 

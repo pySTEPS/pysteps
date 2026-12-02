@@ -138,7 +138,7 @@ def convert_input_to_xarray_dataset(
     timestep: int | None = None,
 ) -> xr.Dataset:
     """
-    Read a precip, quality, metadata tuple as returned by the importers
+    Read a precip, quality, metadata tuple as read by the importers
     (:py:mod:`pysteps.io.importers`) and return an xarray dataset containing
     this data.
 
