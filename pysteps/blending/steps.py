@@ -1852,17 +1852,18 @@ class StepsBlendingNowcaster:
 
         # Ensure that the NWP cascade and fields do no contain any nans or infinite number
         # Fill nans and infinite numbers with the minimum value present in precip
-        self.__state.precip_models_timestep = self.__precip_models[:, t, :, :].astype(
-            np.float64, copy=False
-        )  # (corresponding to zero rainfall in the radar observations)
+        # (corresponding to zero rainfall in the radar observations)
         min_cascade = np.nanmin(self.__state.precip_cascades)
         min_precip = np.nanmin(self.__precip)
         self.__state.precip_models_cascades_timestep[
             ~np.isfinite(self.__state.precip_models_cascades_timestep)
         ] = min_cascade
-        self.__state.precip_models_timestep[
-            ~np.isfinite(self.__state.precip_models_timestep)
-        ] = min_precip
+        # np.where returns a new array: the model input is a view of the
+        # caller's (possibly read-only) data and must not be modified.
+        precip_models_timestep = self.__precip_models[:, t, :, :]
+        self.__state.precip_models_timestep = np.where(
+            np.isfinite(precip_models_timestep), precip_models_timestep, min_precip
+        ).astype(np.float64, copy=False)
         # Also set any nans or infs in the mean and sigma of the cascade to
         # respectively 0.0 and 1.0
         self.__state.mean_models_timestep[
