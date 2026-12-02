@@ -38,3 +38,4 @@ def test_read_timeseries():
 
     assert imported == ["a", "b", "c"]
     assert dataset["precip"].shape == (3, 2, 2)
+    assert dataset["precip"].attrs["threshold"] == 1.0

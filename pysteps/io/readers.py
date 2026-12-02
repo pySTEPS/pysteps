@@ -113,4 +113,7 @@ def read_timeseries(inputfns, importer, timestep=None, **kwargs) -> xr.Dataset |
         datasets.append(dataset_)
 
     dataset = xr.concat(datasets, dim="time")
+    dataset[precip_var_ref].attrs["threshold"] = dataset_ref[precip_var_ref].attrs[
+        "threshold"
+    ]
     return dataset
