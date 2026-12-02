@@ -250,7 +250,7 @@ def downscale(
     -------
     precip_highres_dataset: xarray.Dataset
         Xarray dataset containing the downscaled field of shape
-        (m * ds_factor, n * ds_factor).
+        (m * ds_factor, n * ds_factor), where (m, n) is the shape of the input field.
     alpha: float
         Returned only when ``return_alpha=True``.
 

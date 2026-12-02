@@ -1227,7 +1227,7 @@ class StepsBlendingNowcaster:
             precip_forecast_decomp.append(precip_forecast)
 
         # Rearrange the cascaded into a four-dimensional array of shape
-        # (n_cascade_levels,ar_order+1,m,n) for the autoregressive model
+        # (n_cascade_levels,ar_order+1,y,x) for the autoregressive model
         self.__state.precip_cascades = nowcast_utils.stack_cascades(
             precip_forecast_decomp, self.__config.n_cascade_levels
         )
@@ -1907,7 +1907,7 @@ class StepsBlendingNowcaster:
         )
 
     def __velocity_models_at(self, t):
-        """Return the model velocities at timestep t, shape (n_models, 2, m, n)."""
+        """Return the model velocities at timestep t, shape (n_models, 2, y, x)."""
         return np.stack(
             [self.__velocity_models_x[:, t], self.__velocity_models_y[:, t]],
             axis=1,
@@ -2836,7 +2836,7 @@ class StepsBlendingNowcaster:
             np.array(worker_state.subtimesteps) == t_sub
         )[0][0]
         # First concatenate the cascades and the means and sigmas
-        # precip_models = [n_models,timesteps,n_cascade_levels,m,n]
+        # precip_models = [n_models,timesteps,n_cascade_levels,y,x]
         if (
             self.__config.blend_nwp_members
             and self.__config.nowcasting_method == "external_nowcast"
@@ -3537,7 +3537,7 @@ def forecast(
       equal to or larger than the number of NWP ensemble members / number of
       NWP models.
     precip_nowcast: array-like, optional
-      Optional input with array of shape (n_ens_members,timestep+1,m,n) containing
+      Optional input with array of shape (n_ens_members,timestep+1,y,x) containing
       and external nowcast as input to the blending. If precip_nowcast is provided,
       the autoregression step and advection step will be omitted for the
       extrapolation cascade of the blending procedure and instead, precip_nowcast

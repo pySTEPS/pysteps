@@ -149,7 +149,7 @@ def blend_optical_flows(flows, weights):
     ----------
     flows : array-like
         A stack of multiple advenction fields having shape
-        (S, 2, m, n), where flows[N, :, :, :] contains the motion vectors
+        (S, 2, y, x), where flows[N, :, :, :] contains the motion vectors
         for source N.
         Advection fields for each source can be obtanined by
         calling any of the methods implemented in
@@ -163,7 +163,7 @@ def blend_optical_flows(flows, weights):
     -------
     out: ndarray
         Return the blended advection field having shape
-        (2, m, n), where out[0, :, :] contains the x-components of
+        (2, y, x), where out[0, :, :] contains the x-components of
         the blended motion vectors and out[1, :, :] contains the y-components.
         The velocities are in units of pixels / timestep.
     """
@@ -188,14 +188,14 @@ def blend_optical_flows(flows, weights):
     # normalize weigths
     weights = weights / np.sum(weights)
 
-    # flows dimension sources, 2, m, n
+    # flows dimension sources, 2, y, x
     # weights dimension sources
     # move source axis to last to allow broadcasting
     # TODO: Check if broadcasting has worked well
     all_c_wn = weights * np.moveaxis(flows, 0, -1)
     # sum uses last axis
     combined_flows = np.sum(all_c_wn, axis=-1)
-    # combined_flows [2, m, n]
+    # combined_flows [2, y, x]
     return combined_flows
 
 

@@ -300,7 +300,7 @@ class ForecastInitialization:
             self.__config.num_workers,
         )
 
-        # Extract the spatial dimensions of the observed precipitation (x, y)
+        # Extract the spatial dimensions of the observed precipitation (y, x)
         self.__params.len_y, self.__params.len_x = self.__obs_precip.shape[1:]
 
         # Generate the mesh grid for spatial coordinates
@@ -425,7 +425,7 @@ class ForecastInitialization:
             precip_forecast_decomp.append(precip_forecast)
 
         # Rearrange the cascaded into a four-dimensional array of shape
-        # (n_cascade_levels,ar_order+1,m,n) for the autoregressive model
+        # (n_cascade_levels,ar_order+1,y,x) for the autoregressive model
         self.precip_cascades = nowcast_utils.stack_cascades(
             precip_forecast_decomp, self.__config.n_cascade_levels
         )

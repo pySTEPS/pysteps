@@ -12,7 +12,7 @@ The methods in the motion module implement the following interface:
 
 where dataset is an xarray dataset as described in the documentation of
 :py:mod:`pysteps.io.importers`, containing a sequence of T two-dimensional input
-images of shape (m,n). The value of T depends on the type of the method.
+images of shape (y,x). The value of T depends on the type of the method.
 
 The output is the input dataset with the dense x- and y-components of the motion
 field in units of pixels / timestep added in the ``velocity_x`` and ``velocity_y``

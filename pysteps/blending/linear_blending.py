@@ -277,14 +277,14 @@ def _get_ranked_salience(precip_nowcast, precip_nwp):
     Parameters
     ----------
     precip_nowcast: array_like
-      Array of shape (m,n) containing the extrapolated precipitation field at a specified timestep
+      Array of shape (y,x) containing the extrapolated precipitation field at a specified timestep
     precip_nwp: array_like
-      Array of shape (m,n) containing the NWP fields at a specified timestep
+      Array of shape (y,x) containing the NWP fields at a specified timestep
 
     Returns
     -------
     ranked_salience:
-      Array of shape (m,n) containing ranked salience
+      Array of shape (y,x) containing ranked salience
     """
 
     # calcutate normalized intensity
@@ -316,12 +316,12 @@ def _get_ws(weight, ranked_salience):
     weight: int
       Varying between 0 and 1
     ranked_salience: array_like
-      Array of shape (m,n) containing ranked salience
+      Array of shape (y,x) containing ranked salience
 
     Returns
     -------
     ws: array_like
-      Array of shape (m,n) containing salience weight, which preserves pixel intensties with time if they are strong
+      Array of shape (y,x) containing salience weight, which preserves pixel intensties with time if they are strong
       enough based on the ranked salience.
     """
 

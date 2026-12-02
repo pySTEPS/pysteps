@@ -63,10 +63,10 @@ def track_features(
     Parameters
     ----------
     prvs_image: ndarray_ or MaskedArray_
-        Array of shape (m, n) containing the first image.
+        Array of shape (y, x) containing the first image.
         Invalid values (Nans or infs) are replaced with the min value.
     next_image: ndarray_ or MaskedArray_
-        Array of shape (m, n) containing the successive image.
+        Array of shape (y, x) containing the successive image.
         Invalid values (Nans or infs) are replaced with the min value.
     points: array_like
         Array of shape (p, 2) indicating the pixel coordinates of the

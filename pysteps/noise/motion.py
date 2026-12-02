@@ -10,7 +10,7 @@ initialization::
 
   inizialize_xxx(V, pixelsperkm, timestep, optional arguments)
 
-where V (2,m,n) is the motion field and pixelsperkm and timestep describe the
+where V (2,y,x) is the motion field and pixelsperkm and timestep describe the
 spatial and temporal resolution of the motion vectors.
 The output of each initialization method is a dictionary containing the
 perturbator that can be supplied to generate_xxx.
@@ -23,8 +23,8 @@ of a motion perturbation field::
 where perturbator is a dictionary returned by an initialize_xxx method.
 Optional random generator can be specified with the randstate and seed
 arguments, respectively.
-The output of each generator method is an array of shape (2,m,n) containing the
-x- and y-components of the motion vector perturbations, where m and n are
+The output of each generator method is an array of shape (2,y,x) containing the
+x- and y-components of the motion vector perturbations, where y and x are
 determined from the perturbator.
 
 .. autosummary::
@@ -64,7 +64,7 @@ def initialize_bps(
     Parameters
     ----------
     V: array_like
-      Array of shape (2,m,n) containing the x- and y-components of the m*n
+      Array of shape (2,y,x) containing the x- and y-components of the (y,x)
       motion field to perturb.
     p_par: tuple
       Tuple containing the parameters a,b and c for the standard deviation of
@@ -158,8 +158,8 @@ def generate_bps(perturbator, t):
     Returns
     -------
     out: ndarray
-      Array of shape (2,m,n) containing the x- and y-components of the motion
-      vector perturbations, where m and n are determined from the perturbator.
+      Array of shape (2,y,x) containing the x- and y-components of the motion
+      vector perturbations, where y and x are determined from the perturbator.
 
     See also
     --------

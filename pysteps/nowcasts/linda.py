@@ -134,7 +134,8 @@ def forecast(
         The type of the kernel. Default: 'anisotropic'
     localization_window_radius: float, optional
         The standard deviation of the Gaussian localization window.
-        Default: 0.2 * min(m, n)
+        Default: 0.2 * min(m, n), where m and n are the grid sizes in the y- and
+        x-direction.
     errdist_window_radius: float, optional
         The standard deviation of the Gaussian window for estimating the
         forecast error distribution. Default: 0.15 * min(m, n)

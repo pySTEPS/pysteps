@@ -34,12 +34,12 @@ def extrapolate(
     Parameters
     ----------
     precip: array-like or None
-        Array of shape (m,n) containing the input precipitation field. All
+        Array of shape (y,x) containing the input precipitation field. All
         values are required to be finite by default. If set to None, only the
         displacement field is returned without interpolating the inputs. This
         requires that return_displacement is set to True.
     velocity: array-like
-        Array of shape (2,m,n) containing the x- and y-components of the m*n
+        Array of shape (2,y,x) containing the x- and y-components of the (y,x)
         advection field. All values are required to be finite by default.
     timesteps: int or list of floats
         If timesteps is integer, it specifies the number of time steps to
@@ -52,7 +52,7 @@ def extrapolate(
         the minimum value of precip.
         Default: np.nan
     xy_coords: ndarray, optional
-        Array with the coordinates of the grid dimension (2, m, n ).
+        Array with the coordinates of the grid dimension (2, y, x ).
 
         * xy_coords[0]: x coordinates
         * xy_coords[1]: y coordinates
@@ -66,7 +66,7 @@ def extrapolate(
     Other Parameters
     ----------------
     displacement_prev: array-like
-        Optional initial displacement vector field of shape (2,m,n) for the
+        Optional initial displacement vector field of shape (2,y,x) for the
         extrapolation.
         Default: None
     n_iter: int
@@ -93,7 +93,7 @@ def extrapolate(
     -------
     out: array or tuple
         If return_displacement=False, return a time series extrapolated fields
-        of shape (num_timesteps,m,n). Otherwise, return a tuple containing the
+        of shape (num_timesteps,y,x). Otherwise, return a tuple containing the
         extrapolated fields and the integrated trajectory (displacement) along
         the advection field.
 

@@ -28,10 +28,10 @@ def ensemble_skill(X_f, X_o, metric, **kwargs):
     Parameters
     ----------
     X_f: array-like
-        Array of shape (l,m,n) containing the forecast fields of shape (m,n)
+        Array of shape (l,y,x) containing the forecast fields of shape (y,x)
         from l ensemble members.
     X_o: array_like
-        Array of shape (m,n) containing the observed field corresponding to
+        Array of shape (y,x) containing the observed field corresponding to
         the forecast.
     metric: str
         The deterministic skill metric to be used (list available in
@@ -80,7 +80,7 @@ def ensemble_spread(X_f, metric, **kwargs):
     Parameters
     ----------
     X_f: array-like
-        Array of shape (l,m,n) containing the forecast fields of shape (m,n)
+        Array of shape (l,y,x) containing the forecast fields of shape (y,x)
         from l ensemble members.
     metric: str
         The deterministic skill metric to be used (list available in
