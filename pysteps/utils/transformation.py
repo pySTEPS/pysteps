@@ -120,6 +120,10 @@ def boxcox_transform(
         if zerovalue is None:
             zerovalue = 0.0
 
+        # Find the zeros before the back-transformation: for Lambda > 0, values
+        # below -1 / Lambda (e.g. the zero value) have no inverse and become NaN
+        zeros = precip_data < threshold
+
         # Apply inverse Box-Cox transform
         if Lambda == 0.0:
             precip_data = np.exp(precip_data)
@@ -129,7 +133,7 @@ def boxcox_transform(
             precip_data = np.exp(np.log(Lambda * precip_data + 1) / Lambda)
             threshold = np.exp(np.log(Lambda * threshold + 1) / Lambda)
 
-        precip_data[precip_data < threshold] = zerovalue
+        precip_data[zeros] = zerovalue
 
         del metadata["transform"]
         metadata["zerovalue"] = zerovalue
