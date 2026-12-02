@@ -868,7 +868,10 @@ class StepsBlendingNowcaster:
                 f"{self.__precip.shape[1:3]} vs {self.__velocity.shape[1:3]}"
             )
         # Check if the number of members in the precipitation models and velocity models match
-        if self.__precip_models.shape[0] != self.__velocity_models_x.shape[0] or self.__precip_models.shape[0] != self.__velocity_models_y.shape[0]:
+        if (
+            self.__precip_models.shape[0] != self.__velocity_models_x.shape[0]
+            or self.__precip_models.shape[0] != self.__velocity_models_y.shape[0]
+        ):
             raise ValueError(
                 "The number of members in the precipitation models and velocity models must match"
             )
