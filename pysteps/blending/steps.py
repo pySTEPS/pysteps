@@ -485,7 +485,12 @@ class StepsBlendingNowcaster:
         model_times = radar_dataset.time.isel(
             time=-1
         ).values + timesteps_seconds.astype("timedelta64[s]")
-        model_dataset = model_dataset.sel(time=model_times)
+        # creates a view instead of a copy
+        sliced = model_dataset.sel(time=slice(model_times[0], model_times[-1]))
+        if np.array_equal(sliced.time.values, model_times):
+            model_dataset = sliced
+        else:
+            model_dataset = model_dataset.sel(time=model_times)
 
         self.__precip = radar_dataset[radar_precip_var].values
         # XR: don't extract to dict but pass dataset
@@ -521,9 +526,8 @@ class StepsBlendingNowcaster:
         self.__velocity = np.array(
             [radar_dataset["velocity_x"].values, radar_dataset["velocity_y"].values]
         )
-        self.__velocity_models = np.array(
-            [model_dataset["velocity_x"].values, model_dataset["velocity_y"].values]
-        ).transpose(1, 2, 0, 3, 4)
+        self.__velocity_models_x = model_dataset["velocity_x"].values
+        self.__velocity_models_y = model_dataset["velocity_y"].values
         self.__original_timesteps = time_steps
         self.__input_radar_dataset = radar_dataset
         self.__precip_nowcast = precip_nowcast
@@ -848,13 +852,13 @@ class StepsBlendingNowcaster:
             raise ValueError(
                 "velocity must be a three-dimensional array of shape (2, m, n)"
             )
-        if self.__velocity_models.ndim != 5:
+        if self.__velocity_models_x.ndim != 4 or self.__velocity_models_y.ndim != 4:
             raise ValueError(
-                "velocity_models must be a five-dimensional array of shape (n_models, timestep, 2, m, n)"
+                "model velocities must be four-dimensional arrays of shape (n_models, timestep, m, n)"
             )
-        if self.__velocity.shape[0] != 2 or self.__velocity_models.shape[2] != 2:
+        if self.__velocity.shape[0] != 2:
             raise ValueError(
-                "velocity and velocity_models must have an x- and y-component, check the shape"
+                "velocity must have an x- and y-component, check the shape"
             )
 
         # Check that spatial dimensions match between precip and velocity
@@ -864,7 +868,10 @@ class StepsBlendingNowcaster:
                 f"{self.__precip.shape[1:3]} vs {self.__velocity.shape[1:3]}"
             )
         # Check if the number of members in the precipitation models and velocity models match
-        if self.__precip_models.shape[0] != self.__velocity_models.shape[0]:
+        if (
+            self.__precip_models.shape[0] != self.__velocity_models_x.shape[0]
+            or self.__precip_models.shape[0] != self.__velocity_models_y.shape[0]
+        ):
             raise ValueError(
                 "The number of members in the precipitation models and velocity models must match"
             )
@@ -1369,9 +1376,7 @@ class StepsBlendingNowcaster:
         # forecast. I.e., velocity (radar) equals velocity_model at the first time
         # step.
         # Use the velocity from velocity_models at time step 0
-        self.__velocity = self.__velocity_models[:, 0, :, :, :].astype(
-            np.float64, copy=False
-        )
+        self.__velocity = self.__velocity_models_at(0)
         # Take the average over the first axis, which corresponds to n_models
         # (hence, the model average)
         self.__velocity = np.mean(self.__velocity, axis=0)
@@ -1847,17 +1852,18 @@ class StepsBlendingNowcaster:
 
         # Ensure that the NWP cascade and fields do no contain any nans or infinite number
         # Fill nans and infinite numbers with the minimum value present in precip
-        self.__state.precip_models_timestep = self.__precip_models[:, t, :, :].astype(
-            np.float64, copy=False
-        )  # (corresponding to zero rainfall in the radar observations)
+        # (corresponding to zero rainfall in the radar observations)
         min_cascade = np.nanmin(self.__state.precip_cascades)
         min_precip = np.nanmin(self.__precip)
         self.__state.precip_models_cascades_timestep[
             ~np.isfinite(self.__state.precip_models_cascades_timestep)
         ] = min_cascade
-        self.__state.precip_models_timestep[
-            ~np.isfinite(self.__state.precip_models_timestep)
-        ] = min_precip
+        # np.where returns a new array: the model input is a view of the
+        # caller's (possibly read-only) data and must not be modified.
+        precip_models_timestep = self.__precip_models[:, t, :, :]
+        self.__state.precip_models_timestep = np.where(
+            np.isfinite(precip_models_timestep), precip_models_timestep, min_precip
+        ).astype(np.float64, copy=False)
         # Also set any nans or infs in the mean and sigma of the cascade to
         # respectively 0.0 and 1.0
         self.__state.mean_models_timestep[
@@ -1908,6 +1914,13 @@ class StepsBlendingNowcaster:
             [result["precip_nowcast_stds"] for result in results]
         )
 
+    def __velocity_models_at(self, t):
+        """Return the model velocities at timestep t, shape (n_models, 2, m, n)."""
+        return np.stack(
+            [self.__velocity_models_x[:, t], self.__velocity_models_y[:, t]],
+            axis=1,
+        ).astype(np.float64, copy=False)
+
     def __find_nowcast_NWP_combination(self, t):
         """
         Determine which (NWP) models will be combined with which nowcast ensemble members.
@@ -1915,9 +1928,7 @@ class StepsBlendingNowcaster:
         the maximum number of (ensemble) members in the input (either the nowcasts or NWP).
         """
 
-        self.__state.velocity_models_timestep = self.__velocity_models[
-            :, t, :, :, :
-        ].astype(np.float64, copy=False)
+        self.__state.velocity_models_timestep = self.__velocity_models_at(t)
         # Make sure the number of model members is not larger than or equal to n_ens_members
         n_model_members = self.__state.precip_models_cascades_timestep.shape[0]
         if n_model_members > self.__config.n_ens_members:
