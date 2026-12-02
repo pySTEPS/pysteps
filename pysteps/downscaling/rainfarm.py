@@ -231,12 +231,12 @@ def downscale(
         Xarray dataset containing the input field.
         The input is expected to contain rain rate values.
         All values are required to be finite.
-    alpha: float, optional
-        Spectral slope. If None, the slope is estimated from
-        the input array.
     ds_factor: positive int
         Downscaling factor, it specifies by how many times
         to increase the initial grid resolution.
+    alpha: float, optional
+        Spectral slope. If None, the slope is estimated from
+        the input array.
     threshold: float, optional
         Set all values lower than the threshold to zero.
     return_alpha: bool, optional

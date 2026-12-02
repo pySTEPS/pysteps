@@ -12,7 +12,9 @@ The methods in this module implement the following interface::
 where xxx is the name (or abbreviation) of the file format and filename is the
 name of the input file.
 
-The output of each method is an xarray dataset containing the nowcast.
+The output of each method is an xarray dataset containing the nowcast, with the
+variables and attributes as stored in the file. The attributes used by pysteps are
+described in the documentation of :py:mod:`pysteps.io.importers`.
 
 Available Nowcast Importers
 ---------------------------

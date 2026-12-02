@@ -49,6 +49,7 @@ def forecast(
       Dataset containing the input precipitation field(s) as described in the
       documentation of :py:mod:`pysteps.io.importers`. It has to contain the data
       variables and the number of time steps required by the nowcasting method.
+      The time steps between the inputs are assumed to be regular.
     timesteps: int
       Number of time steps to forecast.
     timestep: int or float
