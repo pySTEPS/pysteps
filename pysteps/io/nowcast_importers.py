@@ -48,7 +48,7 @@ def import_netcdf_pysteps(
     to the CF 1.7 specification.
 
     If an error occurs during the import, the corresponding error message
-    is shown, and ( None, None ) is returned.
+    is shown, and None is returned.
 
     Parameters
     ----------
@@ -61,13 +61,14 @@ def import_netcdf_pysteps(
         TODO:
     onerror: str
         Define the behavior if an exception is raised during the import.
-        - "warn": Print an error message and return (None, None)
+        - "warn": Print an error message and return None
         - "raise": Raise an exception
 
     Returns
     -------
-    out: xarray.Dataset
-        Dataset containing the nowcast, as read from the file.
+    out: xarray.Dataset or None
+        Dataset containing the nowcast, as read from the file. None if the
+        import failed and onerror="warn".
     """
     if not NETCDF4_IMPORTED:
         raise MissingOptionalDependency(
@@ -84,6 +85,6 @@ def import_netcdf_pysteps(
     except Exception as er:
         if onerror == "warn":
             print("There was an error processing the file", er)
-            return None, None
+            return None
         else:
             raise er
