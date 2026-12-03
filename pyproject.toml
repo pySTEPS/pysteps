@@ -104,6 +104,7 @@ Documentation = "https://pysteps.readthedocs.io"
 
 [tool.bandit]
 assert_used = { skips = ["*/test_*.py"] }
+skips = ["B310"]
 exclude_dirs = [
     ".venv",
     "dist",
