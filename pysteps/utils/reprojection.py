@@ -13,24 +13,9 @@ input field to a destination field.
 """
 
 import numpy as np
+import pyproj
 import xarray as xr
 from scipy.interpolate import griddata
-
-from pysteps.exceptions import MissingOptionalDependency
-
-try:
-    import pyproj
-
-    PYPROJ_IMPORTED = True
-except ImportError:
-    PYPROJ_IMPORTED = False
-
-try:
-    import pyproj
-
-    PYPROJ_IMPORTED = True
-except ImportError:
-    PYPROJ_IMPORTED = False
 
 
 def reproject_grids(src_dataset, dst_dataset):
@@ -49,12 +34,6 @@ def reproject_grids(src_dataset, dst_dataset):
     reprojected_dataset: xr.Dataset
         xr.Dataset containing the reprojected precipitation variable
     """
-
-    if not PYPROJ_IMPORTED:
-        raise MissingOptionalDependency(
-            "pyproj package is required for the reprojection module, but it is "
-            "not installed"
-        )
 
     x_r = dst_dataset.x.values
     y_r = dst_dataset.y.values
@@ -127,12 +106,6 @@ def unstructured2regular(src_array, metadata_src, metadata_dst):
             - 'x2', 'y2': Carthesian coordinates of the upper-right corner.
             - 'cartesian_unit': Unit of the coordinate system (meters).
     """
-
-    if not PYPROJ_IMPORTED:
-        raise MissingOptionalDependency(
-            "pyproj package is required to reproject DWD's NWP data"
-            "but it is not installed"
-        )
 
     if not "clon" in metadata_src.keys():
         raise KeyError("Center longitude (clon) is missing in metadata_src")

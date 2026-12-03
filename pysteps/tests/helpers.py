@@ -151,11 +151,7 @@ def get_precipitation_fields(
     if source == "bom":
         pytest.importorskip("netCDF4")
 
-    if source == "fmi":
-        pytest.importorskip("pyproj")
-
     if source == "fmi_geotiff":
-        pytest.importorskip("pyproj")
         pytest.importorskip("rioxarray")
 
     if source == "knmi":
@@ -178,7 +174,6 @@ def get_precipitation_fields(
 
     if source == "rmi":
         pytest.importorskip("rasterio")
-        pytest.importorskip("pyproj")
 
     try:
         date = _reference_dates[source]

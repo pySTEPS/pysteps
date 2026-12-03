@@ -211,6 +211,7 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
+import pyproj
 import xarray as xr
 from matplotlib.pyplot import imread
 
@@ -252,13 +253,6 @@ try:
     PIL_IMPORTED = True
 except ImportError:
     PIL_IMPORTED = False
-
-try:
-    import pyproj
-
-    PYPROJ_IMPORTED = True
-except ImportError:
-    PYPROJ_IMPORTED = False
 
 try:
     import pygrib
@@ -759,13 +753,6 @@ def import_fmi_geotiff(filename, fillna=np.nan, dtype="double"):
             "but it is not installed"
         )
 
-    if not PYPROJ_IMPORTED:
-        raise MissingOptionalDependency(
-            "pyproj package is required to import "
-            "FMI's radar reflectivity composite in GeoTIFF format "
-            "but it is not installed"
-        )
-
     with xr.open_dataset(filename, engine="rasterio") as ds:
         precip = ds["band_data"].squeeze("band").values
 
@@ -833,13 +820,6 @@ def import_fmi_pgm(filename, gzipped=False, fillna=np.nan, dtype="double"):
     projection. For other projections, the keys related to georeferencing are
     not set.
     """
-    if not PYPROJ_IMPORTED:
-        raise MissingOptionalDependency(
-            "pyproj package is required to import "
-            "FMI's radar reflectivity composite "
-            "but it is not installed"
-        )
-
     if gzipped is False:
         precip = imread(filename)
     else:
@@ -1918,13 +1898,6 @@ def import_dwd_hdf5(filename, qty="RATE", fillna=np.nan, dtype="double", **kwarg
         raise MissingOptionalDependency(
             "h5py package is required to import "
             "radar reflectivity composites using ODIM HDF5 specification "
-            "but it is not installed"
-        )
-
-    if not PYPROJ_IMPORTED:
-        raise MissingOptionalDependency(
-            "pyproj package is required to import "
-            "DWD's radar reflectivity composite "
             "but it is not installed"
         )
 

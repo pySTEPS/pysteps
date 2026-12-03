@@ -95,6 +95,7 @@ from datetime import datetime
 from importlib.metadata import version as get_version
 
 import numpy as np
+import pyproj
 
 from pysteps.exceptions import MissingOptionalDependency
 
@@ -114,12 +115,6 @@ try:
     NETCDF4_IMPORTED = True
 except ImportError:
     NETCDF4_IMPORTED = False
-try:
-    import pyproj
-
-    PYPROJ_IMPORTED = True
-except ImportError:
-    PYPROJ_IMPORTED = False
 
 
 def initialize_forecast_exporter_geotiff(
@@ -457,11 +452,6 @@ def initialize_forecast_exporter_netcdf(
     if not NETCDF4_IMPORTED:
         raise MissingOptionalDependency(
             "netCDF4 package is required for netcdf exporters but it is not installed"
-        )
-
-    if not PYPROJ_IMPORTED:
-        raise MissingOptionalDependency(
-            "pyproj package is required for netcdf exporters but it is not installed"
         )
 
     if incremental not in [None, "timestep", "member"]:

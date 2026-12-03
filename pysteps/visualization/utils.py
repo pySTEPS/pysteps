@@ -18,6 +18,7 @@ import warnings
 
 import matplotlib.pylab as plt
 import numpy as np
+import pyproj
 
 from pysteps.exceptions import MissingOptionalDependency
 from pysteps.visualization import basemaps
@@ -48,13 +49,6 @@ except ImportError:
     PYPROJ_PROJECTION_TO_CARTOPY = dict()
     GeoAxesSubplot = None
     ccrs = None
-
-try:
-    import pyproj
-
-    PYPROJ_IMPORTED = True
-except ImportError:
-    PYPROJ_IMPORTED = False
 
 PYPROJ_PROJ_KWRDS_TO_CARTOPY = {
     "lon_0": "central_longitude",
@@ -92,12 +86,6 @@ def parse_proj4_string(proj4str):
       parameter tokens beginning with '+'.
     """
 
-    if not PYPROJ_IMPORTED:
-        raise MissingOptionalDependency(
-            "pyproj package is required for parse_proj4_string function utility "
-            "but it is not installed"
-        )
-
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", category=UserWarning)
         # Ignore the warning raised by to_dict() about losing information.
@@ -125,12 +113,6 @@ def proj4_to_cartopy(proj4str):
         raise MissingOptionalDependency(
             "cartopy package is required for proj4_to_cartopy function "
             "utility but it is not installed"
-        )
-
-    if not PYPROJ_IMPORTED:
-        raise MissingOptionalDependency(
-            "pyproj package is required for proj4_to_cartopy function utility "
-            "but it is not installed"
         )
 
     proj = pyproj.Proj(proj4str)
@@ -213,12 +195,6 @@ def reproject_geodata(geodata, t_proj4str, return_grid=None):
         It also includes a fixed boolean attribute regular_grid=False to indicate
         that the reprojected grid has no regular spacing.
     """
-    if not PYPROJ_IMPORTED:
-        raise MissingOptionalDependency(
-            "pyproj package is required for reproject_geodata function utility"
-            " but it is not installed"
-        )
-
     geodata = geodata.copy()
     s_proj4str = geodata["projection"]
     extent = (geodata["x1"], geodata["x2"], geodata["y1"], geodata["y2"])
@@ -438,13 +414,6 @@ def get_basemap_axis(extent, geodata=None, ax=None, map_kwargs=None):
         if not CARTOPY_IMPORTED:
             warnings.warn(
                 "cartopy package is required for the get_geogrid function "
-                "but it is not installed. Ignoring geographical information."
-            )
-            return ax
-
-        if not PYPROJ_IMPORTED:
-            warnings.warn(
-                "pyproj package is required for the get_geogrid function "
                 "but it is not installed. Ignoring geographical information."
             )
             return ax
