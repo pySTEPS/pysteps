@@ -495,7 +495,7 @@ def compute_smooth_dilated_mask(
         raise ValueError("max_padding_size_in_px must be greater than or equal to 0.")
 
     # Check if gaussian_kernel_size is an uneven number
-    assert gaussian_kernel_size % 2
+    assert gaussian_kernel_size % 2  # nosec B101
 
     # Convert the original mask to uint8 numpy array and invert if needed
     array_2d = np.array(original_mask, dtype=np.uint8)

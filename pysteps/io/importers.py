@@ -2163,7 +2163,7 @@ def import_dwd_radolan(filename, product_name, fillna=np.nan, dtype="double"):
     product = header[:2]
 
     # Check if its the desired product
-    assert product == product_name, "Product not in File!"
+    assert product == product_name, "Product not in File!"  # nosec B101
 
     # Distinguish between products saved with 8 or 16bit
     product_cat1 = np.array(["WX", "RX"])
