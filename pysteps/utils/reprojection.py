@@ -10,20 +10,14 @@ input field to a destination field.
     :toctree: ../generated/
 
     reproject_grids
+    unstructured2regular
 """
 
 import numpy as np
 import xarray as xr
-from scipy.interpolate import griddata
+from scipy.spatial import cKDTree
 
 from pysteps.exceptions import MissingOptionalDependency
-
-try:
-    import pyproj
-
-    PYPROJ_IMPORTED = True
-except ImportError:
-    PYPROJ_IMPORTED = False
 
 try:
     import pyproj
@@ -92,113 +86,90 @@ def reproject_grids(src_dataset, dst_dataset):
     return reproj_dataset
 
 
-def unstructured2regular(src_array, metadata_src, metadata_dst):
+def unstructured2regular(src_dataset, dst_dataset):
     """
-    Reproject unstructured data onto a regular grid on the assumption that
-    both src data and dst grid have the same projection.
+    Reproject data on an unstructured grid onto the regular grid of another
+    dataset, using nearest neighbor interpolation.
 
     Parameters
     ----------
-    src_array: np.ndarray
-        Three-dimensional array of shape (t, n_ens, n_gridcells) containing a
-        time series of precipitation ensemble forecasts. These precipitation
-        fields will be reprojected.
-    metadata_src: dict
-        Metadata dictionary containing the projection, clon, clat, and ngridcells
-        and attributes of the src_array as described in the documentation of
-        :py:mod:`pysteps.io.importers`.
-    metadata_dst: dict
-        Metadata dictionary containing the projection, x- and ypixelsize, x1 and
-        y2 attributes of the dst_array.
+    src_dataset: xr.Dataset
+        Dataset on an unstructured grid, containing a precipitation variable
+        with a "cell" dimension, along which the "lon" and "lat" coordinates
+        give the location of the grid cells.
+    dst_dataset: xr.Dataset
+        Dataset following the pysteps data model, defining the destination
+        grid, for instance a radar composite dataset. Its "x" and "y"
+        coordinates and its "projection" attribute are used. The x and y
+        coordinates are assumed to be expressed in the units of that
+        projection.
 
     Returns
     -------
-    tuple
-        A tuple containing:
-        - r_rprj: np.ndarray
-            Four dimensional array of shape (t, n_ens, y, x) containing the
-            precipitation fields of src_array, but reprojected to the grid
-            of dst_array.
-        - metadata: dict
-            Dictionary containing geospatial metadat such as:
-            - 'projection' : PROJ.4 string defining the stereographic projection.
-            - 'xpixelsize', 'ypixelsize': Pixel size in meters.
-            - 'x1', 'y1': Carthesian coordinates of the lower-left corner.
-            - 'x2', 'y2': Carthesian coordinates of the upper-right corner.
-            - 'cartesian_unit': Unit of the coordinate system (meters).
+    dataset: xr.Dataset
+        Dataset following the pysteps data model, with the precipitation
+        variable of src_dataset reprojected onto the grid of dst_dataset. The
+        precipitation variable has the dimensions of src_dataset, with the
+        "cell" dimension replaced by (y, x), e.g. (ens_number, time, y, x).
+        The spatial coordinates and the projection are those of dst_dataset.
+        Destination grid cells outside of the source domain get the value of
+        the nearest source grid cell.
     """
 
     if not PYPROJ_IMPORTED:
         raise MissingOptionalDependency(
-            "pyproj package is required to reproject DWD's NWP data"
-            "but it is not installed"
+            "pyproj package is required for the reprojection module, but it is "
+            "not installed"
         )
 
-    if not "clon" in metadata_src.keys():
-        raise KeyError("Center longitude (clon) is missing in metadata_src")
-    if not "clat" in metadata_src.keys():
-        raise KeyError("Center latitude (clat) is missing in metadata_src")
+    if "cell" not in src_dataset.dims:
+        raise ValueError(
+            "src_dataset should be on an unstructured grid with a 'cell' dimension"
+        )
 
-    # Get number of grid cells
-    Nc = metadata_src["clon"].shape[0]
-    ic_in = np.arange(Nc)
+    precip_var = src_dataset.attrs["precip_var"]
 
-    # Get cartesian coordinates of destination grid
-    x_dst = np.arange(
-        np.float32(metadata_dst["x1"]),
-        np.float32(metadata_dst["x2"]),
-        metadata_dst["xpixelsize"],
+    # Location of the source grid cells in the destination projection, with a
+    # KD-tree index for nearest neighbor lookups
+    x_src, y_src = pyproj.Proj(dst_dataset.attrs["projection"])(
+        src_dataset["lon"].values, src_dataset["lat"].values
+    )
+    tree = cKDTree(np.column_stack((x_src, y_src)))
+
+    # Select the nearest source grid cell of every destination grid cell
+    y_dst, x_dst = xr.broadcast(dst_dataset["y"], dst_dataset["x"])
+    _, ic = tree.query(np.column_stack((x_dst.values.ravel(), y_dst.values.ravel())))
+    ic = ic.reshape(y_dst.shape)
+
+    dataset = src_dataset.drop_vars(["lon", "lat", "cell"], errors="ignore").isel(
+        cell=xr.DataArray(ic, dims=("y", "x"))
+    )
+    dataset = dataset.transpose(..., "y", "x")
+
+    # Spatial coordinates (x, y, lon, lat and the grid mapping) of the
+    # destination
+    dataset = dataset.assign_coords(
+        {
+            name: coord
+            for name, coord in dst_dataset.coords.items()
+            if set(coord.dims) <= {"y", "x"}
+        }
     )
 
-    y_dst = np.arange(
-        np.float32(metadata_dst["y1"]),
-        np.float32(metadata_dst["y2"]),
-        metadata_dst["ypixelsize"],
-    )
+    precip_attrs = {
+        key: value
+        for key, value in dataset[precip_var].attrs.items()
+        if key != "grid_mapping"
+    }
+    dst_precip_var = dst_dataset.attrs.get("precip_var")
+    if (
+        dst_precip_var in dst_dataset
+        and "grid_mapping" in dst_dataset[dst_precip_var].attrs
+    ):
+        precip_attrs["grid_mapping"] = dst_dataset[dst_precip_var].attrs["grid_mapping"]
+    dataset[precip_var].attrs = precip_attrs
 
-    # Create destination grid
-    if metadata_dst["yorigin"] == "upper":
-        y_dst = y_dst[::-1]
-    xx_dst, yy_dst = np.meshgrid(x_dst, y_dst)
-    s_out = yy_dst.shape
+    if "cartesian_unit" in dst_dataset.attrs:
+        dataset.attrs["cartesian_unit"] = dst_dataset.attrs["cartesian_unit"]
 
-    # Extract the grid info of src_array assuming the same projection of src and dst
-    pr = pyproj.Proj(metadata_dst["projection"])
-    x_src, y_src = pr(metadata_src["clon"], metadata_src["clat"])
-
-    # Create array of x-y pairs for interpolation
-    P_in = np.stack((x_src, y_src)).T
-    P_out = np.array((xx_dst.flatten(), yy_dst.flatten())).T
-
-    # Nearest neighbor interpolation of x-y pairs
-    ic_out = (
-        griddata(P_in, ic_in.flatten(), P_out, method="nearest")
-        .reshape(s_out)
-        .astype(int)
-    )
-
-    # Apply interpolation on all time steps and ensemble members
-    r_rprj = np.array(
-        [
-            [src_array[i, j][ic_out] for j in range(src_array.shape[1])]
-            for i in range(src_array.shape[0])
-        ]
-    )
-
-    # Update the src metadata
-    metadata = metadata_src.copy()
-
-    for key in [
-        "projection",
-        "yorigin",
-        "xpixelsize",
-        "ypixelsize",
-        "x1",
-        "x2",
-        "y1",
-        "y2",
-        "cartesian_unit",
-    ]:
-        metadata[key] = metadata_dst[key]
-
-    return r_rprj, metadata
+    return dataset.assign_attrs(projection=dst_dataset.attrs["projection"])

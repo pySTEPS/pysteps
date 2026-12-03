@@ -177,3 +177,119 @@ def test_utils_reproject_grids(precip_dataset, nwp_dataset):
     assert (
         nwp_dataset_reproj.attrs["projection"] == precip_dataset.attrs["projection"]
     ), "projection is different than destination projection"
+
+
+def build_unstructured_precip_dataset(
+    data: np.ndarray,  # shape (ens_number, time, cell)
+    lon: np.ndarray,
+    lat: np.ndarray,
+    *,
+    projection: str = "EPSG:3035",
+    precip_var_name: str = "precip_intensity",
+    units: str = "mm/h",
+    grid_mapping: str | None = None,
+) -> xr.Dataset:
+    assert data.ndim == 3, "data must be (ens_number, time, cell)"
+
+    coords = {
+        "ens_number": np.arange(data.shape[0]),
+        "time": np.arange(data.shape[1]),
+        "cell": np.arange(data.shape[2]),
+        "lon": ("cell", lon),
+        "lat": ("cell", lat),
+    }
+    if grid_mapping is not None:
+        coords[grid_mapping] = 1
+
+    da = xr.DataArray(
+        data,
+        dims=("ens_number", "time", "cell"),
+        coords=coords,
+        name=precip_var_name,
+        attrs={
+            "units": units,
+            "threshold": 0.1,
+            "zerovalue": 0.0,
+            **({"grid_mapping": grid_mapping} if grid_mapping is not None else {}),
+        },
+    )
+
+    ds = xr.Dataset({precip_var_name: da})
+    ds.attrs.update(
+        {
+            "projection": projection,
+            "precip_var": precip_var_name,
+            "cartesian_unit": "m",
+        }
+    )
+
+    return ds
+
+
+def test_utils_unstructured2regular():
+    rng = np.random.default_rng(42)
+
+    dst_dataset = build_precip_dataset(
+        np.random.rand(4, 8, 10) + 0.1,
+        projection="EPSG:3035",
+        nx=10,
+        ny=8,
+        dx=1000.0,
+        dy=1000.0,
+    )
+
+    x_dst, y_dst = np.meshgrid(dst_dataset.x.values, dst_dataset.y.values)
+    transformer = pyproj.Transformer.from_crs(
+        dst_dataset.attrs["projection"], "EPSG:4326", always_xy=True
+    )
+    clon, clat = transformer.transform(
+        x_dst.ravel() + rng.uniform(-1000, 1000, x_dst.size),
+        y_dst.ravel() + rng.uniform(-1000, 1000, y_dst.size),
+    )
+
+    src_dataset = build_unstructured_precip_dataset(
+        rng.random((3, 4, x_dst.size)) + 0.1,
+        clon,
+        clat,
+        projection=dst_dataset.attrs["projection"],
+        grid_mapping="laea",
+    )
+
+    out_dataset = rpj.unstructured2regular(src_dataset, dst_dataset)
+    precip_var = out_dataset.attrs["precip_var"]
+
+    assert list(out_dataset[precip_var].dims) == ["ens_number", "time", "y", "x"], (
+        "dimensions of the reprojected precipitation variable are wrong"
+    )
+    assert "cell" not in out_dataset.dims, "cell dimension was not removed"
+    assert np.array_equal(out_dataset.x.values, dst_dataset.x.values), (
+        "x coordinates are not those of the destination grid"
+    )
+    assert np.array_equal(out_dataset.y.values, dst_dataset.y.values), (
+        "y coordinates are not those of the destination grid"
+    )
+    assert out_dataset.attrs["projection"] == dst_dataset.attrs["projection"], (
+        "projection is different than destination projection"
+    )
+
+    # The value of every destination grid cell must be that of the nearest
+    # source grid cell
+    x_src, y_src = pyproj.Proj(dst_dataset.attrs["projection"])(clon, clat)
+    _, ic = scipy.spatial.cKDTree(np.column_stack((x_src, y_src))).query(
+        np.column_stack((x_dst.ravel(), y_dst.ravel()))
+    )
+    expected = src_dataset[precip_var].values[:, :, ic.reshape(x_dst.shape)]
+    np.testing.assert_allclose(out_dataset[precip_var].values, expected)
+
+    assert not np.isnan(out_dataset[precip_var].values).any(), (
+        "destination cells outside the source domain should get the value of "
+        "the nearest source cell"
+    )
+
+
+def test_utils_unstructured2regular_raises():
+    dst_dataset = build_precip_dataset(np.random.rand(1, 4, 4) + 0.1)
+
+    regular_src_dataset = build_precip_dataset(np.random.rand(1, 4, 4) + 0.1)
+    with pytest.raises(ValueError):
+        rpj.unstructured2regular(regular_src_dataset, dst_dataset)
