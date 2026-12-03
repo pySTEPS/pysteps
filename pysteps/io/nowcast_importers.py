@@ -28,15 +28,6 @@ Available Nowcast Importers
 import numpy as np
 import xarray as xr
 
-from pysteps.exceptions import MissingOptionalDependency
-
-try:
-    import netCDF4
-
-    NETCDF4_IMPORTED = True
-except ImportError:
-    NETCDF4_IMPORTED = False
-
 
 # XR: need to implement dtype and fillna once exporter is fixed as we need to
 # apply those transformation on precip_var, which is not known set in the currently openend file
@@ -69,12 +60,6 @@ def import_netcdf_pysteps(
     out: xarray.Dataset
         Dataset containing the nowcast, as read from the file.
     """
-    if not NETCDF4_IMPORTED:
-        raise MissingOptionalDependency(
-            "netCDF4 package is required to import pysteps netcdf "
-            "nowcasts but it is not installed"
-        )
-
     onerror = onerror.lower()
     if onerror not in ["warn", "raise"]:
         raise ValueError("'onerror' keyword must be 'warn' or 'raise'.")

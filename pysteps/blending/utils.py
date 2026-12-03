@@ -31,13 +31,6 @@ from pysteps.utils import get_method as utils_get_method
 from pysteps.utils.check_norain import check_norain as new_check_norain
 
 try:
-    import netCDF4
-
-    NETCDF4_IMPORTED = True
-except ImportError:
-    NETCDF4_IMPORTED = False
-
-try:
     import cv2
 
     CV2_IMPORTED = True
@@ -393,11 +386,6 @@ def preprocess_nwp_data(
         if output_path is None. Otherwise, the dataset is saved to a netcdf file and
         None is returned.
     """
-
-    if not NETCDF4_IMPORTED:
-        raise MissingOptionalDependency(
-            "netCDF4 package is required to save the NWP data, but it is not installed"
-        )
 
     if "ens_number" in precip_nwp_dataset.dims:
         preprocessed_nwp_datasets = []

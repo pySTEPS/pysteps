@@ -663,7 +663,6 @@ def test_steps_blending_external_nowcast_weight_distribution():
     share and collapsed the forecast onto the NWP far too quickly.
     """
     pytest.importorskip("cv2")
-    pytest.importorskip("netCDF4")
 
     radar_dataset_w_velocity, precip_nowcast, common_kwargs = (
         _make_external_nowcast_weight_inputs()
@@ -729,7 +728,6 @@ def test_steps_blending_external_nowcast_with_noise_weight_distribution():
     path, component-for-component.
     """
     pytest.importorskip("cv2")
-    pytest.importorskip("netCDF4")
 
     radar_dataset_w_velocity, precip_nowcast, common_kwargs = (
         _make_external_nowcast_weight_inputs()
@@ -775,7 +773,6 @@ def test_steps_blending_partial_zero_radar(ar_order):
     precipitation (initiating cell corner case that produces NaN autocorrelations
     for the earlier, all-zero cascade levels)."""
     pytest.importorskip("cv2")
-    pytest.importorskip("netCDF4")
 
     n_timesteps = 3
     metadata = dict(
