@@ -463,7 +463,10 @@ def _external_nowcast_to_array(precip_nowcast, radar_dataset, lead_times):
 
     radar_precip = radar_dataset[radar_dataset.attrs["precip_var"]]
     nowcast_precip = precip_nowcast[precip_nowcast.attrs["precip_var"]]
-    for attr in ("units", "transform"):
+    attrs_to_check = ["units", "transform"]
+    if radar_precip.attrs.get("transform") == "BoxCox":
+        attrs_to_check.append("BoxCox_lambda")
+    for attr in attrs_to_check:
         if nowcast_precip.attrs.get(attr) != radar_precip.attrs.get(attr):
             raise ValueError(
                 f"precip_nowcast has {attr}={nowcast_precip.attrs.get(attr)!r}, but "
