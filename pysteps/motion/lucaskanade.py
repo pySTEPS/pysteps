@@ -105,8 +105,9 @@ def dense_lucaskanade(
         algorithm. See the documentation of :py:mod:`pysteps.utils.interpolate`.
 
     dense: bool, optional
-        If True, return the three-dimensional array (2, y, x) containing
-        the dense x- and y-components of the motion field.
+        If True, return the input dataset with the dense x- and y-components of
+        the motion field added in the ``velocity_x`` and ``velocity_y`` data
+        variables.
 
         If False, return the sparse motion vectors as 2-D **xy** and **uv**
         arrays, where **xy** defines the vector positions, **uv** defines the

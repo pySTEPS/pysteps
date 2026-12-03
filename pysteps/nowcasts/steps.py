@@ -204,7 +204,7 @@ class StepsNowcasterConfig:
         of the input precipitation fields, respectively. This can be used, for
         instance, writing the outputs into files.
     return_output: bool, optional
-        Set to False to disable returning the outputs as numpy arrays. This can
+        Set to False to disable returning the output dataset. This can
         save memory if the intermediate results are written to output files using
         the callback function.
     """
@@ -1485,7 +1485,7 @@ def forecast(
         of the input precipitation fields, respectively. This can be used, for
         instance, writing the outputs into files.
     return_output: bool, optional
-        Set to False to disable returning the outputs as numpy arrays. This can
+        Set to False to disable returning the output dataset. This can
         save memory if the intermediate results are written to output files using
         the callback function.
 
