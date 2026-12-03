@@ -240,6 +240,8 @@ def test_utils_unstructured2regular():
         dy=1000.0,
     )
 
+    precip_var = dst_dataset.attrs["precip_var"]
+
     x_dst, y_dst = np.meshgrid(dst_dataset.x.values, dst_dataset.y.values)
     transformer = pyproj.Transformer.from_crs(
         dst_dataset.attrs["projection"], "EPSG:4326", always_xy=True
@@ -255,6 +257,14 @@ def test_utils_unstructured2regular():
         clat,
         projection=dst_dataset.attrs["projection"],
         grid_mapping="laea",
+    )
+
+    # A second regridded variable (e.g. a quality raster) with its own grid
+    # mapping reference, as assigned by the pysteps data model
+    src_dataset["quality"] = xr.DataArray(
+        rng.random((3, 4, x_dst.size)),
+        dims=("ens_number", "time", "cell"),
+        attrs={"units": "1", "grid_mapping": "laea"},
     )
 
     # Scalar destination coordinates (e.g. from a single radar slice or NWP

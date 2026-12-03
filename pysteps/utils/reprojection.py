@@ -107,13 +107,13 @@ def unstructured2regular(src_dataset, dst_dataset):
     Returns
     -------
     dataset: xr.Dataset
-        Dataset following the pysteps data model, with the precipitation
-        variable of src_dataset reprojected onto the grid of dst_dataset. The
-        precipitation variable has the dimensions of src_dataset, with the
-        "cell" dimension replaced by (y, x), e.g. (ens_number, time, y, x).
-        The spatial coordinates and the projection are those of dst_dataset.
-        Destination grid cells outside of the source domain get the value of
-        the nearest source grid cell.
+        Dataset following the pysteps data model, with all variables of
+        src_dataset that have a "cell" dimension reprojected onto the grid of
+        dst_dataset. The "cell" dimension is replaced by (y, x), e.g.
+        (ens_number, time, y, x). The spatial coordinates, the grid mappings
+        and the projection are those of dst_dataset. Destination grid cells
+        outside of the source domain get the value of the nearest source grid
+        cell.
     """
 
     if not PYPROJ_IMPORTED:
@@ -162,14 +162,17 @@ def unstructured2regular(src_dataset, dst_dataset):
         spatial_coords[grid_mapping_name] = dst_dataset[grid_mapping_name].variable
     dataset = dataset.assign_coords(spatial_coords)
 
-    precip_attrs = {
-        key: value
-        for key, value in dataset[precip_var].attrs.items()
-        if key != "grid_mapping"
-    }
-    if grid_mapping_name is not None:
-        precip_attrs["grid_mapping"] = grid_mapping_name
-    dataset[precip_var].attrs = precip_attrs
+    # The regridded variables now live on the destination grid: replace their
+    # grid mapping references with the one of the destination
+    for variable in dataset.data_vars.values():
+        if {"y", "x"} <= set(variable.dims):
+            variable.attrs = {
+                key: value
+                for key, value in variable.attrs.items()
+                if key != "grid_mapping"
+            }
+            if grid_mapping_name is not None:
+                variable.attrs["grid_mapping"] = grid_mapping_name
 
     if "cartesian_unit" in dst_dataset.attrs:
         dataset.attrs["cartesian_unit"] = dst_dataset.attrs["cartesian_unit"]
