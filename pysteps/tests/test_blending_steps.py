@@ -366,6 +366,20 @@ def test_steps_blending(
     radar_dataset = transformer(radar_dataset)
     model_dataset = transformer(model_dataset)
 
+    if nowcasting_method == "external_nowcast":
+        # Like the nowcasting methods, the external nowcast only contains the
+        # forecast lead times, not the issue time
+        nowcast_dataset = convert_input_to_xarray_dataset(
+            precip_nowcast[:, 1:],
+            None,
+            metadata,
+            datetime.fromisoformat("2021-07-04T12:05:00.000000000"),
+            300,
+        )
+        nowcast_dataset = transformer(converter(nowcast_dataset))
+    else:
+        nowcast_dataset = None
+
     radar_precip_var = radar_dataset.attrs["precip_var"]
     model_precip_var = model_dataset.attrs["precip_var"]
 
@@ -410,6 +424,8 @@ def test_steps_blending(
     ###
     forecast_kwargs = dict(
         model_dataset=nwp_preproc_dataset,
+        precip_nowcast=nowcast_dataset,
+        nowcasting_method=nowcasting_method,
         timesteps=timesteps,
         timestep=5.0,
         issuetime=datetime.fromisoformat("2021-07-04T12:00:00.000000000"),
