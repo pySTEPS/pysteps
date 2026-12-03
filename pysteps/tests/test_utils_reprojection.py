@@ -257,6 +257,13 @@ def test_utils_unstructured2regular():
         grid_mapping="laea",
     )
 
+    # Scalar destination coordinates (e.g. from a single radar slice or NWP
+    # forecast metadata) must not be copied to the output
+    dst_dataset = dst_dataset.assign_coords(
+        forecast_reference_time=dst_dataset["time"].values[0]
+    )
+    dst_dataset = dst_dataset.isel(time=0)
+
     out_dataset = rpj.unstructured2regular(src_dataset, dst_dataset)
     precip_var = out_dataset.attrs["precip_var"]
 
@@ -272,6 +279,13 @@ def test_utils_unstructured2regular():
     )
     assert out_dataset.attrs["projection"] == dst_dataset.attrs["projection"], (
         "projection is different than destination projection"
+    )
+    assert list(out_dataset["time"].dims) == ["time"], (
+        "source time dimension coordinate was overwritten by a destination "
+        "scalar coordinate"
+    )
+    assert "forecast_reference_time" not in out_dataset.coords, (
+        "scalar destination coordinate was copied to the output"
     )
 
     # The value of every destination grid cell must be that of the nearest

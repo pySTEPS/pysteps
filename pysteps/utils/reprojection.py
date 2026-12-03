@@ -146,27 +146,29 @@ def unstructured2regular(src_dataset, dst_dataset):
     )
     dataset = dataset.transpose(..., "y", "x")
 
-    # Spatial coordinates (x, y, lon, lat and the grid mapping) of the
-    # destination
-    dataset = dataset.assign_coords(
-        {
-            name: coord
-            for name, coord in dst_dataset.coords.items()
-            if set(coord.dims) <= {"y", "x"}
-        }
-    )
+    # Spatial coordinates (x, y, lon, lat) and the grid mapping coordinate of
+    # the destination
+    dst_precip_var = dst_dataset.attrs.get("precip_var")
+    grid_mapping_name = None
+    if dst_precip_var in dst_dataset:
+        grid_mapping_name = dst_dataset[dst_precip_var].attrs.get("grid_mapping")
+
+    spatial_coords = {
+        name: coord.variable
+        for name, coord in dst_dataset.coords.items()
+        if coord.dims and set(coord.dims) <= {"y", "x"}
+    }
+    if grid_mapping_name is not None and grid_mapping_name in dst_dataset.variables:
+        spatial_coords[grid_mapping_name] = dst_dataset[grid_mapping_name].variable
+    dataset = dataset.assign_coords(spatial_coords)
 
     precip_attrs = {
         key: value
         for key, value in dataset[precip_var].attrs.items()
         if key != "grid_mapping"
     }
-    dst_precip_var = dst_dataset.attrs.get("precip_var")
-    if (
-        dst_precip_var in dst_dataset
-        and "grid_mapping" in dst_dataset[dst_precip_var].attrs
-    ):
-        precip_attrs["grid_mapping"] = dst_dataset[dst_precip_var].attrs["grid_mapping"]
+    if grid_mapping_name is not None:
+        precip_attrs["grid_mapping"] = grid_mapping_name
     dataset[precip_var].attrs = precip_attrs
 
     if "cartesian_unit" in dst_dataset.attrs:
