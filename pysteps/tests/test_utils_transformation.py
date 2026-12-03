@@ -195,7 +195,7 @@ def test_boxcox_transform_roundtrip_with_zeros(Lambda):
     np.testing.assert_array_almost_equal(precip.values, [0.0, 0.0, 0.1, 1.0, 10.0])
     # The zeros are at the same positions as before the round trip
     np.testing.assert_array_equal(
-        precip.values == precip.attrs["zerovalue"],
+        precip.values < precip.attrs["threshold"],
         dataset["precip_intensity"].values < 0.1,
     )
     assert "transform" not in precip.attrs
