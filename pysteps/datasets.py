@@ -440,9 +440,12 @@ def load_dataset(case="fmi", frames=14):
 
     Returns
     -------
-    precip: Dataset
-        A dataset containing the precipitation data in mm/h and quality rasters and associated metadata. Dimensions: [time, lat, lon]
-        Note that the metadata timestep is in minutes.
+    precip: xarray.Dataset
+        A dataset containing the precipitation data in mm/h, quality rasters
+        (if available) and associated metadata, as described in the
+        documentation of :py:mod:`pysteps.io.importers`. Dimensions: [time, y, x].
+        The time interval between composites (in seconds) is stored in the
+        ``stepsize`` attribute of the ``time`` coordinate.
     """
 
     case = case.lower()
