@@ -572,7 +572,9 @@ def _make_external_nowcast_weight_inputs():
         ~np.isfinite(nowcast_dataset[nowcast_precip_var].values)
     ] = nowcast_dataset[nowcast_precip_var].attrs["zerovalue"]
 
-    precip_nowcast = nowcast_dataset[nowcast_precip_var].values
+    # Like the nowcasting methods, the external nowcast only contains the
+    # forecast lead times, not the issue time
+    precip_nowcast = nowcast_dataset.isel(time=slice(1, None))
 
     oflow_method = pysteps.motion.get_method("lucaskanade")
     nwp_preproc_dataset = preprocess_nwp_data(
@@ -909,3 +911,34 @@ def test_steps_blending_partial_zero_radar(ar_order):
         converter=converter,
         metadata=metadata,
     )
+
+
+def test_steps_blending_external_nowcast_dataset():
+    """The external nowcast is a dataset: check the accepted forms and the errors."""
+    pytest.importorskip("cv2")
+    pytest.importorskip("netCDF4")
+
+    radar_dataset_w_velocity, precip_nowcast, common_kwargs = (
+        _make_external_nowcast_weight_inputs()
+    )
+
+    def run(nowcast):
+        forecast = blending.steps.forecast(
+            radar_dataset_w_velocity.copy(deep=True),
+            precip_nowcast=nowcast,
+            nowcasting_method="external_nowcast",
+            noise_method=None,
+            **common_kwargs,
+        )
+        return forecast[forecast.attrs["precip_var"]].values
+
+    # A deterministic nowcast does not need an ensemble dimension
+    np.testing.assert_array_equal(
+        run(precip_nowcast.isel(ens_number=0)), run(precip_nowcast)
+    )
+
+    with pytest.raises(ValueError, match="lead times"):
+        run(precip_nowcast.isel(time=slice(None, -1)))
+
+    with pytest.raises(ValueError, match="transform"):
+        run(pysteps.utils.get_method("dB")(precip_nowcast, inverse=True))

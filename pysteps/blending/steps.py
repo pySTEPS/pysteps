@@ -452,12 +452,49 @@ class StepsBlendingState:
     extrapolation_kwargs: dict[str, Any] = field(default_factory=dict)
 
 
+def _external_nowcast_to_array(precip_nowcast, radar_dataset, lead_times):
+    """
+    Check the external nowcast dataset against the radar dataset and return its
+    precipitation for the given lead times as an array of shape
+    (n_ens_members, len(lead_times), y, x).
+    """
+    if precip_nowcast is None:
+        return None
+
+    radar_precip = radar_dataset[radar_dataset.attrs["precip_var"]]
+    nowcast_precip = precip_nowcast[precip_nowcast.attrs["precip_var"]]
+    for attr in ("units", "transform"):
+        if nowcast_precip.attrs.get(attr) != radar_precip.attrs.get(attr):
+            raise ValueError(
+                f"precip_nowcast has {attr}={nowcast_precip.attrs.get(attr)!r}, but "
+                f"radar_dataset has {attr}={radar_precip.attrs.get(attr)!r}"
+            )
+
+    # Select the lead times with a slice if possible, as this creates a view
+    # instead of a copy
+    sliced = nowcast_precip.sel(time=slice(lead_times[0], lead_times[-1]))
+    if np.array_equal(sliced.time.values, lead_times):
+        nowcast_precip = sliced
+    else:
+        missing = np.setdiff1d(lead_times, nowcast_precip.time.values)
+        if missing.size > 0:
+            raise ValueError(
+                "precip_nowcast must contain all forecast lead times, but these "
+                f"are missing: {missing}"
+            )
+        nowcast_precip = nowcast_precip.sel(time=lead_times)
+
+    if "ens_number" in nowcast_precip.dims:
+        return nowcast_precip.transpose("ens_number", "time", "y", "x").values
+    return nowcast_precip.transpose("time", "y", "x").values[np.newaxis]
+
+
 class StepsBlendingNowcaster:
     def __init__(
         self,
         radar_dataset: xr.Dataset,
         model_dataset: xr.Dataset,
-        precip_nowcast,
+        precip_nowcast: xr.Dataset | None,
         time_steps,
         issue_time: datetime,
         steps_blending_config: StepsBlendingConfig,
@@ -530,7 +567,12 @@ class StepsBlendingNowcaster:
         self.__velocity_models_y = model_dataset["velocity_y"].values
         self.__original_timesteps = time_steps
         self.__input_radar_dataset = radar_dataset
-        self.__precip_nowcast = precip_nowcast
+        # The external nowcast only contains the forecast lead times, so time
+        # step t is at index t - 1. At t = 0 (the issue time), no output is
+        # produced and index 0 is used.
+        self.__precip_nowcast = _external_nowcast_to_array(
+            precip_nowcast, radar_dataset, model_times[1:]
+        )
         self.__timesteps = time_steps
         self.__issuetime = issue_time
 
@@ -1876,7 +1918,7 @@ class StepsBlendingNowcaster:
         if self.__precip_nowcast is None:
             return
 
-        precip_nowcast_timestep = self.__precip_nowcast[:, t, :, :].copy()
+        precip_nowcast_timestep = self.__precip_nowcast[:, max(t - 1, 0), :, :].copy()
         self.__state.precip_nowcast_nan_mask_timestep = ~np.isfinite(
             precip_nowcast_timestep
         )
@@ -1935,7 +1977,7 @@ class StepsBlendingNowcaster:
 
         elif self.__config.nowcasting_method == "external_nowcast":
             self.__state.precip_nowcast_timestep = self.__precip_nowcast[
-                :, t, :, :
+                :, max(t - 1, 0), :, :
             ].astype(np.float64, copy=False)
 
             n_ens_members_provided = self.__precip_nowcast.shape[0]
@@ -2805,7 +2847,7 @@ class StepsBlendingNowcaster:
                 )
 
             # Also update the probability matching fields.
-            precip_extrapolated = self.__precip_nowcast[j][t][:, :].copy()
+            precip_extrapolated = self.__precip_nowcast[j][max(t - 1, 0)][:, :].copy()
             worker_state.precip_extrapolated_probability_matching.append(
                 precip_extrapolated
             )
@@ -3536,9 +3578,14 @@ def forecast(
       The number of ensemble members to generate. This number should always be
       equal to or larger than the number of NWP ensemble members / number of
       NWP models.
-    precip_nowcast: array-like, optional
-      Optional input with array of shape (n_ens_members,timestep+1,y,x) containing
-      and external nowcast as input to the blending. If precip_nowcast is provided,
+    precip_nowcast: xarray.Dataset, optional
+      Optional dataset containing an external nowcast as input to the blending, as
+      returned by the methods in :py:mod:`pysteps.nowcasts` and described in the
+      documentation of :py:mod:`pysteps.io.importers`. The precipitation variable
+      has the dimensions (ens_number,time,y,x), or (time,y,x) for a deterministic
+      nowcast, and the same units and transform as radar_dataset. The time
+      coordinate has to contain all forecast lead times (after the issue time).
+      If precip_nowcast is provided,
       the autoregression step and advection step will be omitted for the
       extrapolation cascade of the blending procedure and instead, precip_nowcast
       will be used as estimate. Defaults to None (which is the standard STEPS)
