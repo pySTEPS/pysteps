@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 
 import numpy as np
+import pyproj
 import pytest
+import scipy.spatial
 import xarray as xr
 
 from pysteps.tests.helpers import get_precipitation_fields
