@@ -55,9 +55,9 @@ def aggregate_fields_time(
     time_window_min: float or None
         The length in minutes of the time window that is used to
         aggregate the fields.
-        The time spanned by the t dimension of R must be a multiple of
+        The time spanned by the time dimension must be a multiple of
         time_window_min.
-        If set to None, it returns a copy of the original R and metadata.
+        If set to None, it returns the original dataset.
     ignore_nan: bool, optional
         If True, ignore nan values.
 

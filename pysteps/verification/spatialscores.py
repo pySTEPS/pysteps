@@ -48,9 +48,9 @@ def intensity_scale(X_f, X_o, name, thrs, scales=None, wavelet="Haar"):
     Parameters
     ----------
     X_f: array_like
-        Array of shape (m, n) containing the forecast field.
+        Array of shape (y, x) containing the forecast field.
     X_o: array_like
-        Array of shape (m, n) containing the verification observation field.
+        Array of shape (y, x) containing the verification observation field.
     name: string
         A string indicating the name of the spatial verification score
         to be used:
@@ -190,9 +190,9 @@ def intensity_scale_accum(intscale, X_f, X_o):
         The intensity-scale object initialized with
         :py:func:`pysteps.verification.spatialscores.intensity_scale_init`.
     X_f: array_like
-        Array of shape (m, n) containing the forecast field.
+        Array of shape (y, x) containing the forecast field.
     X_o: array_like
-        Array of shape (m, n) containing the verification observation field.
+        Array of shape (y, x) containing the verification observation field.
     """
 
     name = intscale["name"]
@@ -306,9 +306,9 @@ def binary_mse(X_f, X_o, thr, wavelet="haar", return_scales=True):
     Parameters
     ----------
     X_f: array_like
-        Array of shape (m, n) containing the forecast field.
+        Array of shape (y, x) containing the forecast field.
     X_o: array_like
-        Array of shape (m, n) containing the verification observation field.
+        Array of shape (y, x) containing the verification observation field.
     thr: sequence
         The intensity threshold for which to compute the verification.
     wavelet: str, optional
@@ -370,9 +370,9 @@ def binary_mse_accum(bmse, X_f, X_o):
         The BMSE object initialized with
         :py:func:`pysteps.verification.spatialscores.binary_mse_init`.
     X_f: array_like
-        Array of shape (m, n) containing the forecast field.
+        Array of shape (y, x) containing the forecast field.
     X_o: array_like
-        Array of shape (m, n) containing the observation field.
+        Array of shape (y, x) containing the observation field.
     """
     if not pywt_imported:
         raise MissingOptionalDependency(
@@ -522,9 +522,9 @@ def fss(X_f, X_o, thr, scale):
     Parameters
     ----------
     X_f: array_like
-        Array of shape (m, n) containing the forecast field.
+        Array of shape (y, x) containing the forecast field.
     X_o: array_like
-        Array of shape (m, n) containing the observation field.
+        Array of shape (y, x) containing the observation field.
     thr: float
         The intensity threshold.
     scale: int
@@ -579,9 +579,9 @@ def fss_accum(fss, X_f, X_o):
         The FSS object initialized with
         :py:func:`pysteps.verification.spatialscores.fss_init`.
     X_f: array_like
-        Array of shape (m, n) containing the forecast field.
+        Array of shape (y, x) containing the forecast field.
     X_o: array_like
-        Array of shape (m, n) containing the observation field.
+        Array of shape (y, x) containing the observation field.
     """
     if len(X_f.shape) != 2 or len(X_o.shape) != 2 or X_f.shape != X_o.shape:
         message = "X_f and X_o must be two-dimensional arrays"

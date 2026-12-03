@@ -91,7 +91,7 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/you/my-package"
+Homepage = "https://github.com/pySTEPS/pysteps"
 Source = "https://github.com/pySTEPS/pysteps"
 Issues = "https://github.com/pySTEPS/pysteps/issues"
 CI = "https://github.com/pySTEPS/pysteps/actions"

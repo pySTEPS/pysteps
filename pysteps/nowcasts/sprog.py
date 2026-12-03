@@ -284,7 +284,7 @@ def forecast(
         precip_decomp.append(precip_)
 
     # rearrange the cascade levels into a four-dimensional array of shape
-    # (n_cascade_levels,ar_order+1,m,n) for the autoregressive model
+    # (n_cascade_levels,ar_order+1,y,x) for the autoregressive model
     precip_cascades = nowcast_utils.stack_cascades(
         precip_decomp, n_cascade_levels, convert_to_full_arrays=True
     )
