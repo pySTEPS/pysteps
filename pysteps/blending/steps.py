@@ -469,6 +469,13 @@ def _external_nowcast_to_array(precip_nowcast, radar_dataset, lead_times):
                 f"precip_nowcast has {attr}={nowcast_precip.attrs.get(attr)!r}, but "
                 f"radar_dataset has {attr}={radar_precip.attrs.get(attr)!r}"
             )
+    for axis in ("y", "x"):
+        if nowcast_precip[axis].shape != radar_precip[axis].shape or not np.allclose(
+            nowcast_precip[axis], radar_precip[axis]
+        ):
+            raise ValueError(
+                f"precip_nowcast {axis} coordinates must match radar_dataset"
+            )
 
     # Select the lead times with a slice if possible, as this creates a view
     # instead of a copy
@@ -3583,8 +3590,9 @@ def forecast(
       returned by the methods in :py:mod:`pysteps.nowcasts` and described in the
       documentation of :py:mod:`pysteps.io.importers`. The precipitation variable
       has the dimensions (ens_number,time,y,x), or (time,y,x) for a deterministic
-      nowcast, and the same units and transform as radar_dataset. The time
-      coordinate has to contain all forecast lead times (after the issue time).
+      nowcast, and the same units, transform and y and x coordinates as
+      radar_dataset. The time coordinate has to contain all forecast lead times
+      (after the issue time).
       If precip_nowcast is provided,
       the autoregression step and advection step will be omitted for the
       extrapolation cascade of the blending procedure and instead, precip_nowcast

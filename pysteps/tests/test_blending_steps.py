@@ -958,3 +958,6 @@ def test_steps_blending_external_nowcast_dataset():
 
     with pytest.raises(ValueError, match="transform"):
         run(pysteps.utils.get_method("dB")(precip_nowcast, inverse=True))
+
+    with pytest.raises(ValueError, match="x coordinates"):
+        run(precip_nowcast.assign_coords(x=precip_nowcast.x + 1000.0))
