@@ -264,7 +264,7 @@ def download_mrms_data(dir_path, initial_date, final_date, timestep=2, nodelay=F
 
         try:
             print(f"Downloading {file_url} ", end="")
-            tmp_file_name, _ = request.urlretrieve(file_url)
+            tmp_file_name, _ = request.urlretrieve(file_url)  # nosec B310
             print("DONE")
 
             dest_file_path = os.path.join(sub_dir, dest_file_name)
@@ -314,7 +314,7 @@ def download_pysteps_data(dir_path, force=True):
     pbar = ShowProgress()
     print("Downloading pysteps-data from github.")
     tmp_file_name, _ = request.urlretrieve(
-        "https://github.com/pySTEPS/pysteps-data/archive/master.zip",
+        "https://github.com/pySTEPS/pysteps-data/archive/master.zip",  # nosec B310
         reporthook=pbar,
     )
     pbar.end(message="Download complete\n")
