@@ -10,7 +10,7 @@ def extrapolate(precip, velocity, timesteps, outval=np.nan, **kwargs):
     Parameters
     ----------
     precip : array-like
-        Array of shape (m,n) containing the input precipitation field. All
+        Array of shape (y,x) containing the input precipitation field. All
         values are required to be finite.
     velocity : array-like
         Not used by the method.
@@ -28,8 +28,8 @@ def extrapolate(precip, velocity, timesteps, outval=np.nan, **kwargs):
     -------
     out : array or tuple
         If return_displacement=False, return a sequence of the same initial field
-        of shape (num_timesteps,m,n). Otherwise, return a tuple containing the
-        replicated fields and a (2,m,n) array of zeros.
+        of shape (num_timesteps,y,x). Otherwise, return a tuple containing the
+        replicated fields and a (2,y,x) array of zeros.
     References
     ----------
     :cite:`GZ2002`

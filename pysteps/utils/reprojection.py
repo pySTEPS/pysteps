@@ -116,7 +116,7 @@ def unstructured2regular(src_array, metadata_src, metadata_dst):
     tuple
         A tuple containing:
         - r_rprj: np.ndarray
-            Four dimensional array of shape (t, n_ens, x, y) containing the
+            Four dimensional array of shape (t, n_ens, y, x) containing the
             precipitation fields of src_array, but reprojected to the grid
             of dst_array.
         - metadata: dict

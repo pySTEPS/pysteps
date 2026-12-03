@@ -138,8 +138,8 @@ def convert_input_to_xarray_dataset(
     timestep: int | None = None,
 ) -> xr.Dataset:
     """
-    Read a precip, quality, metadata tuple as returned by the importers
-    (:py:mod:`pysteps.io.importers`) and return an xarray dataset containing
+    Convert a precipitation array, an optional quality array and a metadata
+    dictionary (see :py:mod:`pysteps.io.importers`) to an xarray dataset containing
     this data.
 
     Parameters

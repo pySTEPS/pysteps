@@ -13,7 +13,7 @@ The STEPS blending method consists of the following main steps:
        already done prior to calling the function, as the NWP model fields are
        generally not updated with the same frequency (which is more efficient). A
        method to decompose and store the NWP model fields whenever a new NWP model
-       field is present, is present in pysteps.blending.utils.decompose_NWP.
+       field is present, is present in pysteps.blending.utils.preprocess_nwp_data.
     #. Initialize the noise method (this will be bypassed if a deterministic nowcast
        is provided and n_ens_members is 1).
     #. Estimate AR parameters for the extrapolation nowcast and noise cascade.
@@ -282,10 +282,10 @@ class StepsBlendingConfig:
       Optional function that is called after computation of each time step of
       the nowcast. The function takes one argument: a three-dimensional array
       of shape (n_ens_members,h,w), where h and w are the height and width
-      of the input field precip, respectively. This can be used, for instance,
+      of the input precipitation fields, respectively. This can be used, for instance,
       writing the outputs into files.
     return_output: bool, optional
-      Set to False to disable returning the outputs as numpy arrays. This can
+      Set to False to disable returning the output dataset. This can
       save memory if the intermediate results are written to output files using
       the callback function.
     """
@@ -552,65 +552,57 @@ class StepsBlendingNowcaster:
 
         Parameters
         ----------
-        # XR: fix docstring
-        precip: array-like
-          Array of shape (ar_order+1,m,n) containing the input precipitation fields
-          ordered by timestamp from oldest to newest. The time steps between the
-          inputs are assumed to be regular.
-        precip_models: array-like
-          Either raw (NWP) model forecast data or decomposed (NWP) model forecast data.
-          If you supply decomposed data, it needs to be an array of shape
-          (n_models,timesteps+1) containing, per timestep (t=0 to lead time here) and
-          per (NWP) model or model ensemble member, a dictionary with a list of cascades
-          obtained by calling a method implemented in :py:mod:`pysteps.cascade.decomposition`.
-          If you supply the original (NWP) model forecast data, it needs to be an array of shape
-          (n_models,timestep+1,m,n) containing precipitation (or other) fields, which will
-          then be decomposed in this function.
+        radar_dataset: xarray.Dataset
+          Dataset containing the input precipitation fields as described in the
+          documentation of :py:mod:`pysteps.io.importers`. It has to contain the
+          ``velocity_x`` and ``velocity_y`` data variables, as well as any precipitation
+          data variable. The time dimension of the dataset has to be size ``ar_order + 1``
+          and the precipitation variable has to have this dimension. All velocity values
+          are required to be finite.
+        model_dataset: xarray.Dataset
+          Dataset containing either raw (NWP) model forecast data or decomposed (NWP) model
+          forecast data, as described in the documentation of :py:mod:`pysteps.io.importers`.
+          It has to contain the ``velocity_x`` and ``velocity_y`` data variables, as well as
+          any precipitation data variable, all with the dimensions (ens_number,time,y,x).
+          If you supply decomposed data, the precipitation variable needs to have the
+          dimensions (ens_number,time,cascade_level,y,x) and the dataset also has to contain
+          the ``means`` and ``stds`` data variables, as obtained by calling
+          :py:func:`pysteps.blending.utils.preprocess_nwp_data`. If you supply the original
+          (NWP) model forecast data, it will be decomposed in this function. The time
+          coordinate has to contain the issue time and all forecast lead times. All velocity
+          values are required to be finite.
 
           Depending on your use case it can be advantageous to decompose the model
           forecasts outside beforehand, as this slightly reduces calculation times.
-          This is possible with :py:func:`pysteps.blending.utils.decompose_NWP`,
-          :py:func:`pysteps.blending.utils.compute_store_nwp_motion`, and
-          :py:func:`pysteps.blending.utils.load_NWP`. However, if you have a lot of (NWP) model
-          members (e.g. 1 model member per nowcast member), this can lead to excessive memory
-          usage.
+          This is possible with :py:func:`pysteps.blending.utils.preprocess_nwp_data`.
+          However, if you have a lot of (NWP) model members (e.g. 1 model member per nowcast
+          member), this can lead to excessive memory usage.
 
-          To further reduce memory usage, both this array and the ``velocity_models`` array
+          To further reduce memory usage, both the precipitation and the velocity variables
           can be given as float32. They will then be converted to float64 before computations
           to minimize loss in precision.
 
-          In case of one (deterministic) model as input, add an extra dimension to make sure
-          precip_models is four dimensional prior to calling this function.
-        velocity: array-like
-          Array of shape (2,m,n) containing the x- and y-components of the advection
-          field. The velocities are assumed to represent one time step between the
-          inputs. All values are required to be finite.
-        velocity_models: array-like
-          Array of shape (n_models,timestep,2,m,n) containing the x- and y-components
-          of the advection field for the (NWP) model field per forecast lead time.
-          All values are required to be finite.
-
-          To reduce memory usage, this array
-          can be given as float32. They will then be converted to float64 before computations
-          to minimize loss in precision.
+          In case of one (deterministic) model as input, add an ``ens_number`` dimension of
+          size 1 prior to calling this function.
         time_steps: int or list of floats
           Number of time steps to forecast or a list of time steps for which the
           forecasts are computed (relative to the input time step). The elements of
           the list are required to be in ascending order.
         issue_time: datetime
-          is issued.
+          Time at which the forecast is issued. Has to be equal to the last time in
+          radar_dataset.
         config: StepsBlendingConfig
             Provides a set of configuration parameters for the nowcast ensemble generation.
 
         Returns
         -------
-        out: ndarray
-          If return_output is True, a four-dimensional array of shape
-          (n_ens_members,num_timesteps,m,n) containing a time series of forecast
+        out: xarray.Dataset
+          If return_output is True, a dataset as described in the documentation of
+          :py:mod:`pysteps.io.importers` is returned containing a time series of forecast
           precipitation fields for each ensemble member. Otherwise, a None value
           is returned. The time series starts from t0+timestep, where timestep is
-          taken from the input precipitation fields precip. If measure_time is True, the
-          return value is a three-element tuple containing the nowcast array, the
+          taken from the metadata of the time coordinate. If measure_time is True, the
+          return value is a three-element tuple containing the nowcast dataset, the
           initialization time of the nowcast generator and the time used in the
           main loop (seconds).
 
@@ -1235,7 +1227,7 @@ class StepsBlendingNowcaster:
             precip_forecast_decomp.append(precip_forecast)
 
         # Rearrange the cascaded into a four-dimensional array of shape
-        # (n_cascade_levels,ar_order+1,m,n) for the autoregressive model
+        # (n_cascade_levels,ar_order+1,y,x) for the autoregressive model
         self.__state.precip_cascades = nowcast_utils.stack_cascades(
             precip_forecast_decomp, self.__config.n_cascade_levels
         )
@@ -1915,7 +1907,7 @@ class StepsBlendingNowcaster:
         )
 
     def __velocity_models_at(self, t):
-        """Return the model velocities at timestep t, shape (n_models, 2, m, n)."""
+        """Return the model velocities at timestep t, shape (n_models, 2, y, x)."""
         return np.stack(
             [self.__velocity_models_x[:, t], self.__velocity_models_y[:, t]],
             axis=1,
@@ -2844,7 +2836,7 @@ class StepsBlendingNowcaster:
             np.array(worker_state.subtimesteps) == t_sub
         )[0][0]
         # First concatenate the cascades and the means and sigmas
-        # precip_models = [n_models,timesteps,n_cascade_levels,m,n]
+        # precip_models = [n_models,timesteps,n_cascade_levels,y,x]
         if (
             self.__config.blend_nwp_members
             and self.__config.nowcasting_method == "external_nowcast"
@@ -3498,45 +3490,38 @@ def forecast(
 
     Parameters
     ----------
-    # XR: fix docstring
-    precip: array-like
-      Array of shape (ar_order+1,m,n) containing the input precipitation fields
-      ordered by timestamp from oldest to newest. The time steps between the
-      inputs are assumed to be regular.
-    precip_models: array-like
-      Either raw (NWP) model forecast data or decomposed (NWP) model forecast data.
-      If you supply decomposed data, it needs to be an array of shape
-      (n_models,timesteps+1) containing, per timestep (t=0 to lead time here) and
-      per (NWP) model or model ensemble member, a dictionary with a list of cascades
-      obtained by calling a method implemented in :py:mod:`pysteps.cascade.decomposition`.
-      If you supply the original (NWP) model forecast data, it needs to be an array of shape
-      (n_models,timestep+1,m,n) containing precipitation (or other) fields, which will
-      then be decomposed in this function.
+    radar_dataset: xarray.Dataset
+      Dataset containing the input precipitation fields as described in the
+      documentation of :py:mod:`pysteps.io.importers`. It has to contain the
+      ``velocity_x`` and ``velocity_y`` data variables, as well as any precipitation
+      data variable. The time dimension of the dataset has to be size ``ar_order + 1``
+      and the precipitation variable has to have this dimension. All velocity values
+      are required to be finite.
+    model_dataset: xarray.Dataset
+      Dataset containing either raw (NWP) model forecast data or decomposed (NWP) model
+      forecast data, as described in the documentation of :py:mod:`pysteps.io.importers`.
+      It has to contain the ``velocity_x`` and ``velocity_y`` data variables, as well as
+      any precipitation data variable, all with the dimensions (ens_number,time,y,x).
+      If you supply decomposed data, the precipitation variable needs to have the
+      dimensions (ens_number,time,cascade_level,y,x) and the dataset also has to contain
+      the ``means`` and ``stds`` data variables, as obtained by calling
+      :py:func:`pysteps.blending.utils.preprocess_nwp_data`. If you supply the original
+      (NWP) model forecast data, it will be decomposed in this function. The time
+      coordinate has to contain the issue time and all forecast lead times. All velocity
+      values are required to be finite.
 
       Depending on your use case it can be advantageous to decompose the model
       forecasts outside beforehand, as this slightly reduces calculation times.
-      This is possible with :py:func:`pysteps.blending.utils.decompose_NWP`,
-      :py:func:`pysteps.blending.utils.compute_store_nwp_motion`, and
-      :py:func:`pysteps.blending.utils.load_NWP`. However, if you have a lot of (NWP) model
-      members (e.g. 1 model member per nowcast member), this can lead to excessive memory
-      usage.
+      This is possible with :py:func:`pysteps.blending.utils.preprocess_nwp_data`.
+      However, if you have a lot of (NWP) model members (e.g. 1 model member per nowcast
+      member), this can lead to excessive memory usage.
 
-      To further reduce memory usage, both this array and the ``velocity_models`` array
+      To further reduce memory usage, both the precipitation and the velocity variables
       can be given as float32. They will then be converted to float64 before computations
       to minimize loss in precision.
 
-      In case of one (deterministic) model as input, add an extra dimension to make sure
-      precip_models is four dimensional prior to calling this function.
-    velocity: array-like
-      Array of shape (2,m,n) containing the x- and y-components of the advection
-      field. The velocities are assumed to represent one time step between the
-      inputs. All values are required to be finite.
-    velocity_models: array-like
-      Array of shape (n_models,timestep,2,m,n) containing the x- and y-components
-      of the advection field for the (NWP) model field per forecast lead time.
-      All values are required to be finite. To reduce memory usage, this array can
-      be given as float32. They will then be converted to float64 before computations
-      to minimize loss in precision.
+      In case of one (deterministic) model as input, add an ``ens_number`` dimension of
+      size 1 prior to calling this function.
     timesteps: int or list of floats
       Number of time steps to forecast or a list of time steps for which the
       forecasts are computed (relative to the input time step). The elements of
@@ -3545,13 +3530,14 @@ def forecast(
       Time step of the motion vectors (minutes). Required if vel_pert_method is
       not None or mask_method is 'incremental'.
     issuetime: datetime
-      is issued.
+      Time at which the forecast is issued. Has to be equal to the last time in
+      radar_dataset.
     n_ens_members: int
       The number of ensemble members to generate. This number should always be
       equal to or larger than the number of NWP ensemble members / number of
       NWP models.
     precip_nowcast: array-like, optional
-      Optional input with array of shape (n_ens_members,timestep+1,m,n) containing
+      Optional input with array of shape (n_ens_members,timestep+1,y,x) containing
       and external nowcast as input to the blending. If precip_nowcast is provided,
       the autoregression step and advection step will be omitted for the
       extrapolation cascade of the blending procedure and instead, precip_nowcast
@@ -3672,10 +3658,10 @@ def forecast(
       Optional function that is called after computation of each time step of
       the nowcast. The function takes one argument: a three-dimensional array
       of shape (n_ens_members,h,w), where h and w are the height and width
-      of the input field precip, respectively. This can be used, for instance,
+      of the input precipitation fields, respectively. This can be used, for instance,
       writing the outputs into files.
     return_output: bool, optional
-      Set to False to disable returning the outputs as numpy arrays. This can
+      Set to False to disable returning the output dataset. This can
       save memory if the intermediate results are written to output files using
       the callback function.
     seed: int, optional
@@ -3776,13 +3762,13 @@ def forecast(
 
     Returns
     -------
-    out: ndarray
-      If return_output is True, a four-dimensional array of shape
-      (n_ens_members,num_timesteps,m,n) containing a time series of forecast
+    out: xarray.Dataset
+      If return_output is True, a dataset as described in the documentation of
+      :py:mod:`pysteps.io.importers` is returned containing a time series of forecast
       precipitation fields for each ensemble member. Otherwise, a None value
       is returned. The time series starts from t0+timestep, where timestep is
-      taken from the input precipitation fields precip. If measure_time is True, the
-      return value is a three-element tuple containing the nowcast array, the
+      taken from the metadata of the time coordinate. If measure_time is True, the
+      return value is a three-element tuple containing the nowcast dataset, the
       initialization time of the nowcast generator and the time used in the
       main loop (seconds).
 

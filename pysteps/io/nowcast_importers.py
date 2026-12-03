@@ -12,52 +12,9 @@ The methods in this module implement the following interface::
 where xxx is the name (or abbreviation) of the file format and filename is the
 name of the input file.
 
-The output of each method is a two-element tuple containing the nowcast array
-and a metadata dictionary.
-
-The metadata dictionary contains the following mandatory key-value pairs:
-
-.. tabularcolumns:: |p{2cm}|L|
-
-+------------------+----------------------------------------------------------+
-|       Key        |                Value                                     |
-+==================+==========================================================+
-|    projection    | PROJ.4-compatible projection definition                  |
-+------------------+----------------------------------------------------------+
-|    x1            | x-coordinate of the lower-left corner of the data raster |
-+------------------+----------------------------------------------------------+
-|    y1            | y-coordinate of the lower-left corner of the data raster |
-+------------------+----------------------------------------------------------+
-|    x2            | x-coordinate of the upper-right corner of the data raster|
-+------------------+----------------------------------------------------------+
-|    y2            | y-coordinate of the upper-right corner of the data raster|
-+------------------+----------------------------------------------------------+
-|    xpixelsize    | grid resolution in x-direction                           |
-+------------------+----------------------------------------------------------+
-|    ypixelsize    | grid resolution in y-direction                           |
-+------------------+----------------------------------------------------------+
-|    yorigin       | a string specifying the location of the first element in |
-|                  | the data raster w.r.t. y-axis:                           |
-|                  | 'upper' = upper border                                   |
-|                  | 'lower' = lower border                                   |
-+------------------+----------------------------------------------------------+
-|    institution   | name of the institution who provides the data            |
-+------------------+----------------------------------------------------------+
-|    timestep      | time step of the input data (minutes)                    |
-+------------------+----------------------------------------------------------+
-|    unit          | the physical unit of the data: 'mm/h', 'mm' or 'dBZ'     |
-+------------------+----------------------------------------------------------+
-|    transform     | the transformation of the data: None, 'dB', 'Box-Cox' or |
-|                  | others                                                   |
-+------------------+----------------------------------------------------------+
-|    accutime      | the accumulation time in minutes of the data, float      |
-+------------------+----------------------------------------------------------+
-|    threshold     | the rain/no rain threshold with the same unit,           |
-|                  | transformation and accutime of the data.                 |
-+------------------+----------------------------------------------------------+
-|    zerovalue     | it is the value assigned to the no rain pixels with the  |
-|                  | same unit, transformation and accutime of the data.      |
-+------------------+----------------------------------------------------------+
+The output of each method is an xarray dataset containing the nowcast, with the
+variables and attributes as stored in the file. The attributes used by pysteps are
+described in the documentation of :py:mod:`pysteps.io.importers`.
 
 Available Nowcast Importers
 ---------------------------
@@ -109,12 +66,8 @@ def import_netcdf_pysteps(
 
     Returns
     -------
-    precipitation: 2D array, float32
-        Precipitation field in mm/h. The dimensions are [latitude, longitude].
-        The first grid point (0,0) corresponds to the upper left corner of the
-        domain, while (last i, last j) denote the lower right corner.
-    metadata: dict
-        Associated metadata (pixel sizes, map projections, etc.).
+    out: xarray.Dataset
+        Dataset containing the nowcast, as read from the file.
     """
     if not NETCDF4_IMPORTED:
         raise MissingOptionalDependency(

@@ -11,10 +11,9 @@ The methods in this module implement the following interface::
 where **xxx** is the name (or abbreviation) of the file format and filename
 is the name of the input file.
 
-The output of each method is a three-element tuple containing a two-dimensional
-radar mosaic, the corresponding quality field and a metadata dictionary. If the
-file contains no quality information, the quality field is set to None. Pixels
-containing missing data are set to nan.
+The output of each method is an xarray dataset, which is constructed from a
+two-dimensional radar mosaic and a metadata dictionary. Pixels containing missing
+data are set to nan.
 
 The metadata dictionary contains the following recommended key-value pairs:
 
@@ -440,14 +439,9 @@ def import_mrms_grib(
 
     Returns
     -------
-    precipitation: 2D array, float32
-        Precipitation field in mm/h. The dimensions are [latitude, longitude].
-        The first grid point (0,0) corresponds to the upper left corner of the
-        domain, while (last i, last j) denote the lower right corner.
-    quality: None
-        Not implement.
-    metadata: dict
-        Associated metadata (pixel sizes, map projections, etc.).
+    out: xarray.Dataset
+        Dataset as described in the documentation of :py:mod:`pysteps.io.importers`
+        containing the precipitation field in mm/h.
     """
 
     if not PYGRIB_IMPORTED:
@@ -622,10 +616,9 @@ def import_bom_rf3(filename, gzipped=False, fillna=np.nan, dtype="double"):
 
     Returns
     -------
-    out: tuple
-        A three-element tuple containing the rainfall field in mm/h imported
-        from the Bureau RF3 netcdf, the quality field and the metadata. The
-        quality field is currently set to None.
+    out: xarray.Dataset
+        Dataset as described in the documentation of :py:mod:`pysteps.io.importers`
+        containing the rainfall field in mm/h imported from the Bureau RF3 netcdf.
     """
     if not NETCDF4_IMPORTED:
         raise MissingOptionalDependency(
@@ -755,10 +748,9 @@ def import_fmi_geotiff(filename, fillna=np.nan, dtype="double"):
 
     Returns
     -------
-    out: tuple
-        A three-element tuple containing the precipitation field,
-        the associated quality field and metadata.
-        The quality field is currently set to None.
+    out: xarray.Dataset
+        Dataset as described in the documentation of :py:mod:`pysteps.io.importers`
+        containing the precipitation field.
     """
     if not RIOXARRAY_IMPORTED:
         raise MissingOptionalDependency(
@@ -831,10 +823,9 @@ def import_fmi_pgm(filename, gzipped=False, fillna=np.nan, dtype="double"):
 
     Returns
     -------
-    out: tuple
-        A three-element tuple containing the reflectivity composite in dBZ
-        and the associated quality field and metadata. The quality field is
-        currently set to None.
+    out: xarray.Dataset
+        Dataset as described in the documentation of :py:mod:`pysteps.io.importers`
+        containing the reflectivity composite in dBZ.
 
     Notes
     -----
@@ -974,10 +965,10 @@ def import_knmi_hdf5(
 
     Returns
     -------
-    out: tuple
-        A three-element tuple containing precipitation accumulation [mm] /
-        reflectivity [dBZ] of the KNMI product, the associated quality field
-        and metadata. The quality field is currently set to None.
+    out: xarray.Dataset
+        Dataset as described in the documentation of :py:mod:`pysteps.io.importers`
+        containing precipitation accumulation [mm] / reflectivity [dBZ] of the KNMI
+        product.
 
     Notes
     -----
@@ -1159,10 +1150,9 @@ def import_mch_gif(filename, product, unit, accutime, fillna=np.nan, dtype="doub
 
     Returns
     -------
-    out: tuple
-        A three-element tuple containing the precipitation field in mm/h imported
-        from a MeteoSwiss gif file and the associated quality field and metadata.
-        The quality field is currently set to None.
+    out: xarray.Dataset
+        Dataset as described in the documentation of :py:mod:`pysteps.io.importers`
+        containing the precipitation field in mm/h imported from a MeteoSwiss gif file.
     """
     if not PIL_IMPORTED:
         raise MissingOptionalDependency(
@@ -1279,11 +1269,9 @@ def import_mch_hdf5(filename, qty="RATE", fillna=np.nan, dtype="double"):
 
     Returns
     -------
-    out: tuple
-        A three-element tuple containing the OPERA product for the requested
-        quantity and the associated quality field and metadata. The quality
-        field is read from the file if it contains a dataset whose quantity
-        identifier is 'QIND'.
+    out: xarray.Dataset
+        Dataset as described in the documentation of :py:mod:`pysteps.io.importers`
+        containing the OPERA product for the requested quantity.
     """
     if not H5PY_IMPORTED:
         raise MissingOptionalDependency(
@@ -1445,10 +1433,9 @@ def import_mch_metranet(filename, product, unit, accutime):
     Returns
     -------
 
-    out: tuple
-        A three-element tuple containing the precipitation field in mm/h imported
-        from a MeteoSwiss gif file and the associated quality field and metadata.
-        The quality field is currently set to None.
+    out: xarray.Dataset
+        Dataset as described in the documentation of :py:mod:`pysteps.io.importers`
+        containing the precipitation field in mm/h imported from a MeteoSwiss gif file.
     """
     if not METRANET_IMPORTED:
         raise MissingOptionalDependency(
@@ -1537,11 +1524,9 @@ def import_odim_hdf5(filename, qty="RATE", fillna=np.nan, dtype="double", **kwar
 
     Returns
     -------
-    out: tuple
-        A three-element tuple containing the OPERA product for the requested
-        quantity and the associated quality field and metadata. The quality
-        field is read from the file if it contains a dataset whose quantity
-        identifier is 'QIND'.
+    out: xarray.Dataset
+        Dataset as described in the documentation of :py:mod:`pysteps.io.importers`
+        containing the OPERA product for the requested quantity.
     """
     if not H5PY_IMPORTED:
         raise MissingOptionalDependency(
@@ -1786,12 +1771,9 @@ def import_saf_crri(
 
     Returns
     -------
-    out: tuple
-        A three-element tuple containing the rainfall field in mm/h, the quality
-        field and the metadata imported from the CRRI SAF netcdf file.
-        The quality field includes values [1, 2, 4, 8, 16, 24, 32] meaning
-        "nodata", "internal_consistency", "temporal_consistency", "good",
-        "questionable", "bad", and "interpolated", respectively.
+    out: xarray.Dataset
+        Dataset as described in the documentation of :py:mod:`pysteps.io.importers`
+        containing the rainfall field in mm/h imported from the CRRI SAF netcdf file.
     """
     if not NETCDF4_IMPORTED:
         raise MissingOptionalDependency(
@@ -1928,41 +1910,9 @@ def import_dwd_hdf5(filename, qty="RATE", fillna=np.nan, dtype="double", **kwarg
 
     Returns
     -------
-    data : np.ndarray
-        The requested precipitation product imported from the HDF5 file.
-    quality : None
-        Placeholder for quality field (not yet implemented).
-    metadata : dict
-        Dictionary containing geospatial metadata with the following keys:
-
-        projection : str
-            PROJ.4 string defining the stereographic projection.
-        ll_lon, ll_lat : float
-            Coordinates of the lower-left corner.
-        ur_lon, ur_lat : float
-            Coordinates of the upper-right corner.
-        x1, y1 : float
-            Cartesian coordinates of the lower-left corner.
-        x2, y2 : float
-            Cartesian coordinates of the upper-right corner.
-        xpixelsize, ypixelsize : float
-            Pixel size in meters.
-        cartesian_unit : str
-            Unit of the coordinate system (meters).
-        yorigin : {'lower'}
-            Origin of the y-axis.
-        institution : {'DWD', 'DWD Radolan'}
-            Originating institution.
-        accutime : int
-            Accumulation period of the requested precipitation product.
-        unit : str
-            Unit of the data.
-        transform : str
-            Logarithmic transformation applied.
-        zerovalue : float
-            Value representing no echo.
-        threshold : float
-            Precipitation threshold.
+    out: xarray.Dataset
+        Dataset as described in the documentation of :py:mod:`pysteps.io.importers`
+        containing the requested precipitation product imported from the HDF5 file.
     """
     if not H5PY_IMPORTED:
         raise MissingOptionalDependency(
@@ -2195,19 +2145,10 @@ def import_dwd_radolan(filename, product_name, fillna=np.nan, dtype="double"):
 
     Returns
     -------
-    tuple
-        A tuple containing:
-        - data : np.ndarray
-            The desired precipitation product in mm/h imported from a RADOLAN file
-        - quality : None
-        - metadata : dict
-            Dictionary containing geospatial metadata such as:
-            - 'projection': PROJ.4 string defining the stereographic projection.
-            - 'xpixelsize', 'ypixelsize': Pixel size in meters.
-            - 'cartesian_unit': Unit of the coordinate system (meters).
-            - 'yorigin': Origin of the y-axis ('upper').
-            - 'x1', 'y1': Coordinates of the lower-left corner.
-            - 'x2', 'y2': Coordinates of the upper-right corner.
+    out: xarray.Dataset
+        Dataset as described in the documentation of :py:mod:`pysteps.io.importers`
+        containing the desired precipitation product in mm/h imported from a RADOLAN
+        file.
     """
     # Determine file size and header size
     size_file = os.path.getsize(filename)
