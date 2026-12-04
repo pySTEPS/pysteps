@@ -4,9 +4,11 @@ from datetime import datetime, timedelta
 
 import numpy as np
 import pytest
+import xarray as xr
 
 import pysteps
 from pysteps import blending, cascade
+from pysteps.blending.steps import _external_nowcast_to_array
 from pysteps.blending.utils import preprocess_nwp_data
 from pysteps.xarray_helpers import convert_input_to_xarray_dataset
 
@@ -959,5 +961,73 @@ def test_steps_blending_external_nowcast_dataset():
     with pytest.raises(ValueError, match="transform"):
         run(pysteps.utils.get_method("dB")(precip_nowcast, inverse=True))
 
+    other_zerovalue = precip_nowcast.copy(deep=True)
+    other_zerovalue[other_zerovalue.attrs["precip_var"]].attrs["zerovalue"] -= 5.0
+    with pytest.raises(ValueError, match="zerovalue"):
+        run(other_zerovalue)
+
     with pytest.raises(ValueError, match="x coordinates"):
         run(precip_nowcast.assign_coords(x=precip_nowcast.x + 1000.0))
+
+
+def test_external_nowcast_to_array_selects_requested_lead_times():
+    """The external nowcast must provide exactly the requested lead times, in
+    order, whether the request is contiguous or sparse and whether the input
+    contains additional timestamps."""
+    proj = "+proj=stere +lat_0=90 +lat_ts=60 +lon_0=10 +a=6378137 +b=6356752"
+    ny, nx = 4, 4
+    y = 1000.0 * (np.arange(ny) + 0.5)
+    x = 1000.0 * (np.arange(nx) + 0.5)
+
+    def build_dataset(times, values, ensemble):
+        dims = ("ens_number", "time", "y", "x") if ensemble else ("time", "y", "x")
+        coords = {
+            "time": times,
+            "y": ("y", y, {"stepsize": 1000.0, "units": "m"}),
+            "x": ("x", x, {"stepsize": 1000.0, "units": "m"}),
+        }
+        if ensemble:
+            coords["ens_number"] = np.arange(values.shape[0])
+        da = xr.DataArray(
+            values,
+            dims=dims,
+            coords=coords,
+            name="precip",
+            attrs={"units": "mm/h", "threshold": 0.1, "zerovalue": 0.0},
+        )
+        ds = xr.Dataset({"precip": da})
+        ds.attrs = {"projection": proj, "precip_var": "precip", "cartesian_unit": "m"}
+        return ds
+
+    radar = build_dataset(300.0 * np.arange(1, 6), np.zeros((5, ny, nx)), False)
+
+    # One distinct constant field per timestamp: the field for the timestamp
+    # t is filled with t, so any wrong selection shows up in the values
+    all_times = 300.0 * np.arange(1, 7)
+    nowcast_values = np.ones((2, 6, ny, nx)) * all_times[None, :, None, None]
+    nowcast = build_dataset(all_times, nowcast_values, ensemble=True)
+
+    lead_times = 300.0 * np.arange(1, 6)
+
+    # Contiguous request: all lead times, selected with a slice
+    result = _external_nowcast_to_array(nowcast, radar, lead_times)
+    assert result.shape == (2, 5, ny, nx)
+    np.testing.assert_array_equal(result, nowcast_values[:, :5])
+
+    # Sparse request: only a subset of the available timestamps, which cannot
+    # be selected with a slice
+    sparse_lead_times = lead_times[[0, 2]]
+    result = _external_nowcast_to_array(nowcast, radar, sparse_lead_times)
+    assert result.shape == (2, 2, ny, nx)
+    np.testing.assert_array_equal(result, nowcast_values[:, [0, 2]])
+
+    # A requested lead time that is missing in the input raises
+    with pytest.raises(ValueError, match="missing"):
+        _external_nowcast_to_array(nowcast, radar, np.append(lead_times, 3000.0))
+
+    # A deterministic nowcast gets an ensemble axis
+    result = _external_nowcast_to_array(
+        build_dataset(all_times, nowcast_values[0], False), radar, lead_times
+    )
+    assert result.shape == (1, 5, ny, nx)
+    np.testing.assert_array_equal(result[0], nowcast_values[0, :5])

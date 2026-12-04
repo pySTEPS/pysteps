@@ -463,7 +463,7 @@ def _external_nowcast_to_array(precip_nowcast, radar_dataset, lead_times):
 
     radar_precip = radar_dataset[radar_dataset.attrs["precip_var"]]
     nowcast_precip = precip_nowcast[precip_nowcast.attrs["precip_var"]]
-    attrs_to_check = ["units", "transform"]
+    attrs_to_check = ["units", "transform", "threshold", "zerovalue"]
     if radar_precip.attrs.get("transform") == "BoxCox":
         attrs_to_check.append("BoxCox_lambda")
     for attr in attrs_to_check:
@@ -958,12 +958,6 @@ class StepsBlendingNowcaster:
                 "precip_models must be either a two-dimensional array containing dictionaries with decomposed model fields"
                 "or a four-dimensional array containing the original (NWP) model forecasts"
             )
-        if self.__precip_nowcast is not None:
-            precip_nowcast_dim = self.__precip_nowcast.ndim
-            if precip_nowcast_dim != 4:
-                raise ValueError(
-                    "precip_nowcast must be a four-dimensional array containing the externally calculated nowcast"
-                )
         if self.__config.extrapolation_kwargs is None:
             self.__state.extrapolation_kwargs = dict()
         else:
@@ -3593,8 +3587,8 @@ def forecast(
       returned by the methods in :py:mod:`pysteps.nowcasts` and described in the
       documentation of :py:mod:`pysteps.io.importers`. The precipitation variable
       has the dimensions (ens_number,time,y,x), or (time,y,x) for a deterministic
-      nowcast, and the same units, transform and y and x coordinates as
-      radar_dataset. The time coordinate has to contain all forecast lead times
+      nowcast, and the same units, transform, threshold, zerovalue and y and x
+      coordinates as radar_dataset. The time coordinate has to contain all forecast lead times
       (after the issue time).
       If precip_nowcast is provided,
       the autoregression step and advection step will be omitted for the
