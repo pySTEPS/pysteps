@@ -159,31 +159,29 @@ def test_io_export_netcdf_one_member_one_time_step(
         # Test that the file can be read by the nowcast_importer
         output_file_path = os.path.join(outpath, f"{outfnprefix}.nc")
 
-        # FIX:
-        # XR: import_netcdf_pysteps does not apply conversion to correct dtype (decorator is not applied to function)
-        # Applying conversion requires dataset.attrs[precip_var] to be set in loaded dataset which is not the case at the moment.
-        # Related to the exporter which as not yet been updated
-        # Fix to pass to test is currently to hard cast it to correct dtype, rendering this test useless
-        precip_new = import_netcdf_pysteps(output_file_path, dtype="single")
-        precip_new = precip_new["reflectivity"].values.astype("single")
+        with xr.open_dataset(output_file_path) as ds:
+            assert ds.attrs["precip_var"] == "reflectivity"
+
+        precip_new = import_netcdf_pysteps(
+            output_file_path, dtype="single", onerror="raise"
+        )
+        precip_new = precip_new["reflectivity"].values
 
         assert_array_almost_equal(precip.squeeze(), precip_new.data)
         assert precip_new.dtype == "single"
 
-        # FIX:
-        # XR: Same comment as above but for double
-        precip_new = import_netcdf_pysteps(output_file_path, dtype="double")
-        precip_new = precip_new["reflectivity"].values.astype("double")
+        precip_new = import_netcdf_pysteps(
+            output_file_path, dtype="double", onerror="raise"
+        )
+        precip_new = precip_new["reflectivity"].values
 
         assert_array_almost_equal(precip.squeeze(), precip_new.data)
         assert precip_new.dtype == "double"
 
-        # FIX:
-        # XR:  fillna has to be implemented in the import function but currently not possible
-        # for the same reasons as cited above
-        # Test is hardcoded to pass at the moment
-        precip_new = import_netcdf_pysteps(output_file_path, fillna=-1000)
-        precip_new = np.nan_to_num(precip_new["reflectivity"].values, nan=-1000)
+        precip_new = import_netcdf_pysteps(
+            output_file_path, fillna=-1000, onerror="raise"
+        )
+        precip_new = precip_new["reflectivity"].values
         new_invalid_mask = precip_new == -1000
         assert (new_invalid_mask == invalid_mask).all()
 
@@ -244,3 +242,122 @@ def test_convert_proj4_to_grid_mapping(proj4str, expected_value):
     output = _convert_proj4_to_grid_mapping(proj4str)
 
     assert output == expected_value
+
+
+_NETCDF_ROUNDTRIP_METADATA = {
+    "projection": (
+        "+proj=stere +lat_0=90 +lon_0=0 +lat_ts=60 +x_0=0 +y_0=0 +a=6370000 +b=6370000"
+    ),
+    "unit": "mm/h",
+    "x1": 0.0,
+    "x2": 9000.0,
+    "y1": 0.0,
+    "y2": 9000.0,
+    "xp": 4500.0,
+    "yp": 4500.0,
+    "yorigin": "upper",
+    "cartesian_unit": "m",
+}
+
+
+def _export_packed_netcdf_with_missing(outpath):
+    """Export a packed int16 field with missing pixels and return file path and field."""
+    field = (np.random.default_rng(42).random((1, 3, 10, 10)) * 5).astype("float32")
+    field[:, :, :2, :2] = np.nan
+
+    exporter = initialize_forecast_exporter_netcdf(
+        outpath,
+        "roundtrip",
+        datetime(2023, 1, 1, 12, 0),
+        5,
+        3,
+        (10, 10),
+        _NETCDF_ROUNDTRIP_METADATA,
+        n_ens_members=1,
+        datatype=np.int16,
+        scale_factor=0.1,
+        offset=0.0,
+    )
+    export_forecast_dataset(field[0], exporter)
+    close_forecast_files(exporter)
+
+    return os.path.join(outpath, "roundtrip.nc"), field[0], np.isnan(field[0])
+
+
+def test_io_netcdf_roundtrip_preserves_missing_pixels(tmp_path):
+    """
+    Test that missing pixels survive the packed int16 export/import round trip.
+    """
+    file_path, field, missing_mask = _export_packed_netcdf_with_missing(str(tmp_path))
+
+    dataset = import_netcdf_pysteps(file_path, dtype="double")
+
+    assert dataset.attrs["precip_var"] == "precip_intensity"
+    values = dataset["precip_intensity"].values
+    assert values.dtype == np.float64
+    assert np.all(np.isnan(values[missing_mask])), "missing pixels not restored"
+    assert_array_almost_equal(values[~missing_mask], field[~missing_mask], decimal=1)
+
+
+def test_io_netcdf_import_honors_dtype_and_fillna(tmp_path):
+    """
+    Test that the importer casts the precipitation variable and replaces
+    missing values without touching coordinates or other variables.
+    """
+    file_path, field, missing_mask = _export_packed_netcdf_with_missing(str(tmp_path))
+
+    dataset = import_netcdf_pysteps(file_path, dtype="double", fillna=-1.0)
+    values = dataset["precip_intensity"].values
+
+    assert values.dtype == np.float64
+    assert np.all(values[missing_mask] == -1.0)
+    assert dataset["precip_intensity"].attrs["units"] == "mm h-1"
+
+
+def test_import_netcdf_pysteps_error_handling(tmp_path):
+    """
+    Test the onerror and dtype validation behavior of the nowcast importer.
+    """
+    file_path = str(tmp_path / "missing.nc")
+
+    assert import_netcdf_pysteps(file_path) is None
+
+    with pytest.raises(OSError):
+        import_netcdf_pysteps(file_path, onerror="raise")
+
+    with pytest.raises(ValueError, match="precision"):
+        import_netcdf_pysteps(file_path, dtype="int32")
+
+
+def test_import_netcdf_pysteps_identifies_precip_variable(tmp_path):
+    """
+    Test precipitation variable identification by attribute, by known name
+    and the failure mode for ambiguous files.
+    """
+    data = np.zeros((2, 4, 4), dtype=np.float32)
+
+    dataset = xr.Dataset(
+        {"precip_accum": (("time", "y", "x"), data)},
+        attrs={"precip_var": "precip_accum"},
+    )
+    file_path = str(tmp_path / "by_attr.nc")
+    dataset.to_netcdf(file_path)
+    assert import_netcdf_pysteps(file_path)["precip_accum"].shape == (2, 4, 4)
+
+    dataset = xr.Dataset({"precip_intensity": (("time", "y", "x"), data)})
+    file_path = str(tmp_path / "by_name.nc")
+    dataset.to_netcdf(file_path)
+    imported = import_netcdf_pysteps(file_path)
+    assert imported["precip_intensity"].shape == (2, 4, 4)
+    assert imported.attrs["precip_var"] == "precip_intensity"
+
+    dataset = xr.Dataset(
+        {
+            "precip_intensity": (("time", "y", "x"), data),
+            "precip_accum": (("time", "y", "x"), data),
+        }
+    )
+    file_path = str(tmp_path / "ambiguous.nc")
+    dataset.to_netcdf(file_path)
+    with pytest.raises(KeyError):
+        import_netcdf_pysteps(file_path, onerror="raise")
