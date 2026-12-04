@@ -111,7 +111,7 @@ def boxcox_transform(
 
     elif inverse:
         if metadata["transform"] not in ["BoxCox", "log"]:
-            return precip_data, metadata
+            return dataset
 
         if Lambda is None:
             Lambda = metadata.pop("BoxCox_lambda", 0.0)

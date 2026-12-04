@@ -21,7 +21,6 @@ from pysteps.utils import conversion, transformation
 from pysteps.visualization import plot_precip_field
 from pysteps.xarray_helpers import (
     convert_input_to_xarray_dataset,
-    convert_output_to_xarray_dataset,
     geodata_from_dataset,
 )
 
@@ -271,21 +270,10 @@ fc_lagrangian_extrapolation_dataset = extrapolate(
     radar_dataset_to_advect.isel(time=slice(-1, None)), 18
 )
 fc_precip_var = fc_lagrangian_extrapolation_dataset.attrs["precip_var"]
-fc_lagrangian_extrapolation = fc_lagrangian_extrapolation_dataset[fc_precip_var].values
-
-# Insert an additional timestep at the start, as t0, which is the same as the current first slice.
-fc_lagrangian_extrapolation = np.insert(
-    fc_lagrangian_extrapolation, 0, fc_lagrangian_extrapolation[0:1, :, :], axis=0
-)
-fc_lagrangian_extrapolation[~np.isfinite(fc_lagrangian_extrapolation)] = radar_zerovalue
-
-# Wrap the resulting (t0 + 18 lead times) array back into a dataset (reusing
-# the precip_var attrs of radar_dataset, e.g. transform="dB") so that it can
-# be converted to mm/h for plotting below.
-fc_lagrangian_extrapolation_dataset_full = convert_output_to_xarray_dataset(
-    radar_dataset_to_advect.isel(time=slice(-1, None)),
-    list(range(0, fc_lagrangian_extrapolation.shape[0])),
-    fc_lagrangian_extrapolation,
+fc_lagrangian_extrapolation_dataset[fc_precip_var] = (
+    fc_lagrangian_extrapolation_dataset[fc_precip_var].where(
+        np.isfinite(fc_lagrangian_extrapolation_dataset[fc_precip_var]), radar_zerovalue
+    )
 )
 
 
@@ -300,9 +288,7 @@ precip_forecast_dataset = blending.steps.forecast(
     timestep=timestep,
     issuetime=date_radar,
     n_ens_members=1,
-    precip_nowcast=np.array(
-        [fc_lagrangian_extrapolation]
-    ),  # Add an extra dimension, becuase precip_nowcast has to be 4-dimensional
+    precip_nowcast=fc_lagrangian_extrapolation_dataset,
     precip_thr=precip_thr,
     kmperpixel=kmperpixel,
     noise_stddev_adj="auto",
@@ -320,7 +306,7 @@ forecast_precip_var = precip_forecast_dataset.attrs["precip_var"]
 precip_forecast = precip_forecast_dataset[forecast_precip_var].values
 
 fc_lagrangian_extrapolation_mmh_dataset = conversion.to_rainrate(
-    fc_lagrangian_extrapolation_dataset_full
+    fc_lagrangian_extrapolation_dataset
 )
 fc_lagrangian_extrapolation_mmh = fc_lagrangian_extrapolation_mmh_dataset[
     fc_lagrangian_extrapolation_mmh_dataset.attrs["precip_var"]
@@ -395,9 +381,7 @@ precip_forecast_dataset = blending.steps.forecast(
     timestep=timestep,
     issuetime=date_radar,
     n_ens_members=5,
-    precip_nowcast=np.array(
-        [fc_lagrangian_extrapolation]
-    ),  # Add an extra dimension, becuase precip_nowcast has to be 4-dimensional
+    precip_nowcast=fc_lagrangian_extrapolation_dataset,
     precip_thr=precip_thr,
     kmperpixel=kmperpixel,
     noise_stddev_adj="auto",

@@ -440,10 +440,12 @@ def load_dataset(case="fmi", frames=14):
 
     Returns
     -------
-    rainrate: Dataset
-        A dataset containing the precipitation data in mm/h and quality rasters and associated metadata. Dimensions: [time, lat, lon]
-    timestep: number
-        Time interval between composites in minutes.
+    precip: xarray.Dataset
+        A dataset containing the precipitation data in mm/h, quality rasters
+        (if available) and associated metadata, as described in the
+        documentation of :py:mod:`pysteps.io.importers`. Dimensions: [time, y, x].
+        The time interval between composites (in seconds) is stored in the
+        ``stepsize`` attribute of the ``time`` coordinate.
     """
 
     case = case.lower()
@@ -480,11 +482,12 @@ def load_dataset(case="fmi", frames=14):
     # Read the radar composites
     importer = io.get_method(data_source["importer"], "importer")
     importer_kwargs = data_source["importer_kwargs"]
+    # Note that read_timeseries() expect the timestep in seconds so we convert min to s
     reflectivity = io.read_timeseries(
-        file_names, importer, timestep=data_source["timestep"], **importer_kwargs
+        file_names, importer, timestep=data_source["timestep"] * 60, **importer_kwargs
     )
 
     # Convert to rain rate
     precip = conversion.to_rainrate(reflectivity)
 
-    return precip, data_source["timestep"]
+    return precip
