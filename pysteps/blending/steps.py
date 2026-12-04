@@ -3034,9 +3034,18 @@ class StepsBlendingNowcaster:
             self.__config.weights_method == "spn"
             and not start_smoothing_to_final_weights
         ):
+            has_noise = not (
+                self.__config.nowcasting_method == "external_nowcast"
+                and self.__config.noise_method is None
+            )
+            n_non_noise_components = (
+                cascade_stack_all_components.shape[0] - 1
+                if has_noise
+                else cascade_stack_all_components.shape[0]
+            )
             worker_state.weights = np.zeros(
                 (
-                    cascade_stack_all_components.shape[0],
+                    n_non_noise_components + 1,
                     self.__config.n_cascade_levels,
                 )
             )
@@ -3046,9 +3055,9 @@ class StepsBlendingNowcaster:
                 cascade_stack_all_components_temp = np.stack(
                     [
                         cascade_stack_all_components[n_model, i, :, :].flatten()
-                        for n_model in range(cascade_stack_all_components.shape[0] - 1)
+                        for n_model in range(n_non_noise_components)
                     ]
-                )  # -1 to exclude the noise component
+                )  # Exclude the noise component if present.
                 covariance_nwp_models = np.ma.corrcoef(
                     np.ma.masked_invalid(cascade_stack_all_components_temp)
                 )

@@ -1028,3 +1028,90 @@ def test_external_nowcast_to_array_selects_requested_lead_times():
     )
     assert result.shape == (1, 5, ny, nx)
     np.testing.assert_array_equal(result[0], nowcast_values[0, :5])
+
+
+def test_steps_blending_external_nowcast_spn_no_noise():
+    """Regression test for SPN blending with an external nowcast and no noise.
+
+    When ``nowcasting_method="external_nowcast"`` and ``noise_method=None``,
+    ``cascade_stack_all_components`` omits the noise cascade. The SPN weights
+    path must keep all non-noise components when building the covariance matrix
+    and still allocate the trailing noise weight row, for both single-NWP and
+    multi-member (``blend_nwp_members=True``) configurations.
+    """
+    pytest.importorskip("cv2")
+
+    radar_dataset_w_velocity, precip_nowcast, common_kwargs = (
+        _make_external_nowcast_weight_inputs()
+    )
+    n_timesteps = common_kwargs["timesteps"]
+    n_cascade_levels = common_kwargs["n_cascade_levels"]
+
+    # Single NWP model (blend_nwp_members=False): previously failed with
+    # TypeError: len() of unsized object in calculate_weights_spn.
+    single_kwargs = dict(
+        radar_dataset=radar_dataset_w_velocity.copy(deep=True),
+        precip_nowcast=precip_nowcast,
+        nowcasting_method="external_nowcast",
+        noise_method=None,
+        **{**common_kwargs, "weights_method": "spn"},
+    )
+    single_weights = _capture_full_blend_weights(single_kwargs)
+    assert len(single_weights) == n_timesteps
+    assert all(w.shape == (2, n_cascade_levels) for w in single_weights)
+    assert all(np.all(np.isfinite(w)) for w in single_weights)
+
+    single_forecast = blending.steps.forecast(
+        **{
+            **single_kwargs,
+            "radar_dataset": radar_dataset_w_velocity.copy(deep=True),
+        }
+    )
+    single_precip = single_forecast[single_forecast.attrs["precip_var"]].values
+    assert single_precip.shape == (1, n_timesteps, 200, 200)
+    assert np.all(np.isfinite(single_precip))
+
+    # Multi-member NWP (blend_nwp_members=True): previously dropped the last
+    # NWP member from the SPN covariance matrix.
+    model_ds = common_kwargs["model_dataset"]
+    ens_dim = [d for d in model_ds.dims if d not in ("time", "y", "x", "scale_level")][
+        0
+    ]
+    model_ds_2 = model_ds.copy(deep=True).assign_coords({ens_dim: [1]})
+    model_var = model_ds_2.attrs["precip_var"]
+    model_ds_2[model_var] = model_ds_2[model_var].roll(x=5, y=-4, roll_coords=False)
+    model_ds_multi = xr.concat([model_ds, model_ds_2], dim=ens_dim)
+
+    nowcast_dim = [d for d in precip_nowcast.dims if d not in ("time", "y", "x")][0]
+    nowcast_2 = precip_nowcast.copy(deep=True).assign_coords({nowcast_dim: [1]})
+    nowcast_var = nowcast_2.attrs["precip_var"]
+    nowcast_2[nowcast_var] = nowcast_2[nowcast_var].roll(x=-3, roll_coords=False)
+    precip_nowcast_multi = xr.concat([precip_nowcast, nowcast_2], dim=nowcast_dim)
+
+    multi_kwargs = dict(
+        radar_dataset=radar_dataset_w_velocity.copy(deep=True),
+        precip_nowcast=precip_nowcast_multi,
+        nowcasting_method="external_nowcast",
+        noise_method=None,
+        **{
+            **common_kwargs,
+            "model_dataset": model_ds_multi,
+            "blend_nwp_members": True,
+            "n_ens_members": 2,
+            "weights_method": "spn",
+        },
+    )
+    multi_weights = _capture_full_blend_weights(multi_kwargs)
+    assert len(multi_weights) == 2 * n_timesteps
+    assert all(w.shape == (3, n_cascade_levels) for w in multi_weights)
+    assert all(np.all(np.isfinite(w)) for w in multi_weights)
+
+    multi_forecast = blending.steps.forecast(
+        **{
+            **multi_kwargs,
+            "radar_dataset": radar_dataset_w_velocity.copy(deep=True),
+        }
+    )
+    multi_precip = multi_forecast[multi_forecast.attrs["precip_var"]].values
+    assert multi_precip.shape == (2, n_timesteps, 200, 200)
+    assert np.all(np.isfinite(multi_precip))
