@@ -98,8 +98,9 @@ def import_netcdf_pysteps(
 
     Returns
     -------
-    out: xarray.Dataset
-        Dataset containing the nowcast, as read from the file.
+    out: xarray.Dataset or None
+        Dataset containing the nowcast, as read from the file. None if the
+        import failed and onerror="warn".
     """
     if dtype not in _ACCEPTED_PRECISIONS:
         raise ValueError(
@@ -114,6 +115,7 @@ def import_netcdf_pysteps(
     try:
         dataset = xr.open_dataset(filename)
         precip_var = _find_precip_variable(dataset)
+        dataset.attrs["precip_var"] = precip_var
     except Exception as er:
         if onerror == "warn":
             print("There was an error processing the file", er)

@@ -159,31 +159,29 @@ def test_io_export_netcdf_one_member_one_time_step(
         # Test that the file can be read by the nowcast_importer
         output_file_path = os.path.join(outpath, f"{outfnprefix}.nc")
 
-        # FIX:
-        # XR: import_netcdf_pysteps does not apply conversion to correct dtype (decorator is not applied to function)
-        # Applying conversion requires dataset.attrs[precip_var] to be set in loaded dataset which is not the case at the moment.
-        # Related to the exporter which as not yet been updated
-        # Fix to pass to test is currently to hard cast it to correct dtype, rendering this test useless
-        precip_new = import_netcdf_pysteps(output_file_path, dtype="single")
-        precip_new = precip_new["reflectivity"].values.astype("single")
+        with xr.open_dataset(output_file_path) as ds:
+            assert ds.attrs["precip_var"] == "reflectivity"
+
+        precip_new = import_netcdf_pysteps(
+            output_file_path, dtype="single", onerror="raise"
+        )
+        precip_new = precip_new["reflectivity"].values
 
         assert_array_almost_equal(precip.squeeze(), precip_new.data)
         assert precip_new.dtype == "single"
 
-        # FIX:
-        # XR: Same comment as above but for double
-        precip_new = import_netcdf_pysteps(output_file_path, dtype="double")
-        precip_new = precip_new["reflectivity"].values.astype("double")
+        precip_new = import_netcdf_pysteps(
+            output_file_path, dtype="double", onerror="raise"
+        )
+        precip_new = precip_new["reflectivity"].values
 
         assert_array_almost_equal(precip.squeeze(), precip_new.data)
         assert precip_new.dtype == "double"
 
-        # FIX:
-        # XR:  fillna has to be implemented in the import function but currently not possible
-        # for the same reasons as cited above
-        # Test is hardcoded to pass at the moment
-        precip_new = import_netcdf_pysteps(output_file_path, fillna=-1000)
-        precip_new = np.nan_to_num(precip_new["reflectivity"].values, nan=-1000)
+        precip_new = import_netcdf_pysteps(
+            output_file_path, fillna=-1000, onerror="raise"
+        )
+        precip_new = precip_new["reflectivity"].values
         new_invalid_mask = precip_new == -1000
         assert (new_invalid_mask == invalid_mask).all()
 
@@ -349,7 +347,9 @@ def test_import_netcdf_pysteps_identifies_precip_variable(tmp_path):
     dataset = xr.Dataset({"precip_intensity": (("time", "y", "x"), data)})
     file_path = str(tmp_path / "by_name.nc")
     dataset.to_netcdf(file_path)
-    assert import_netcdf_pysteps(file_path)["precip_intensity"].shape == (2, 4, 4)
+    imported = import_netcdf_pysteps(file_path)
+    assert imported["precip_intensity"].shape == (2, 4, 4)
+    assert imported.attrs["precip_var"] == "precip_intensity"
 
     dataset = xr.Dataset(
         {
