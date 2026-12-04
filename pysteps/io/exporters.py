@@ -94,7 +94,9 @@ import os
 from datetime import datetime
 from importlib.metadata import version as get_version
 
+import netCDF4
 import numpy as np
+import pyproj
 
 from pysteps.exceptions import MissingOptionalDependency
 
@@ -108,18 +110,6 @@ try:
     GDAL_IMPORTED = True
 except ImportError:
     GDAL_IMPORTED = False
-try:
-    import netCDF4
-
-    NETCDF4_IMPORTED = True
-except ImportError:
-    NETCDF4_IMPORTED = False
-try:
-    import pyproj
-
-    PYPROJ_IMPORTED = True
-except ImportError:
-    PYPROJ_IMPORTED = False
 
 
 def initialize_forecast_exporter_geotiff(
@@ -454,16 +444,6 @@ def initialize_forecast_exporter_netcdf(
         to write datasets into the given file format.
     """
 
-    if not NETCDF4_IMPORTED:
-        raise MissingOptionalDependency(
-            "netCDF4 package is required for netcdf exporters but it is not installed"
-        )
-
-    if not PYPROJ_IMPORTED:
-        raise MissingOptionalDependency(
-            "pyproj package is required for netcdf exporters but it is not installed"
-        )
-
     if incremental not in [None, "timestep", "member"]:
         raise ValueError(
             f"unknown option {incremental}: incremental must be "
@@ -694,11 +674,6 @@ def export_forecast_dataset(field, exporter):
         If the exporter was initialized with num_ens_members=1,
         the num_ens_members dimension is dropped.
     """
-
-    if exporter["method"] == "netcdf" and not NETCDF4_IMPORTED:
-        raise MissingOptionalDependency(
-            "netCDF4 package is required for netcdf exporters but it is not installed"
-        )
 
     if exporter["incremental"] is None:
         if exporter["num_ens_members"] > 1:

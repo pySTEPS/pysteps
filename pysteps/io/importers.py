@@ -209,10 +209,13 @@ import os
 from functools import partial
 from typing import Any
 
+import netCDF4
 import numpy as np
 import numpy.typing as npt
+import pyproj
 import xarray as xr
 from matplotlib.pyplot import imread
+from PIL import Image
 
 from pysteps.exceptions import DataModelError, MissingOptionalDependency
 from pysteps.utils import aggregate_fields
@@ -238,27 +241,6 @@ try:
     METRANET_IMPORTED = True
 except ImportError:
     METRANET_IMPORTED = False
-
-try:
-    import netCDF4
-
-    NETCDF4_IMPORTED = True
-except ImportError:
-    NETCDF4_IMPORTED = False
-
-try:
-    from PIL import Image
-
-    PIL_IMPORTED = True
-except ImportError:
-    PIL_IMPORTED = False
-
-try:
-    import pyproj
-
-    PYPROJ_IMPORTED = True
-except ImportError:
-    PYPROJ_IMPORTED = False
 
 try:
     import pygrib
@@ -620,12 +602,6 @@ def import_bom_rf3(filename, gzipped=False, fillna=np.nan, dtype="double"):
         Dataset as described in the documentation of :py:mod:`pysteps.io.importers`
         containing the rainfall field in mm/h imported from the Bureau RF3 netcdf.
     """
-    if not NETCDF4_IMPORTED:
-        raise MissingOptionalDependency(
-            "netCDF4 package is required to import BoM Rainfields3 products "
-            "but it is not installed"
-        )
-
     precip, geodata = _import_bom_rf3_data(filename)
     metadata = geodata
 
@@ -759,13 +735,6 @@ def import_fmi_geotiff(filename, fillna=np.nan, dtype="double"):
             "but it is not installed"
         )
 
-    if not PYPROJ_IMPORTED:
-        raise MissingOptionalDependency(
-            "pyproj package is required to import "
-            "FMI's radar reflectivity composite in GeoTIFF format "
-            "but it is not installed"
-        )
-
     with xr.open_dataset(filename, engine="rasterio") as ds:
         precip = ds["band_data"].squeeze("band").values
 
@@ -833,13 +802,6 @@ def import_fmi_pgm(filename, gzipped=False, fillna=np.nan, dtype="double"):
     projection. For other projections, the keys related to georeferencing are
     not set.
     """
-    if not PYPROJ_IMPORTED:
-        raise MissingOptionalDependency(
-            "pyproj package is required to import "
-            "FMI's radar reflectivity composite "
-            "but it is not installed"
-        )
-
     if gzipped is False:
         precip = imread(filename)
     else:
@@ -1154,13 +1116,6 @@ def import_mch_gif(filename, product, unit, accutime, fillna=np.nan, dtype="doub
         Dataset as described in the documentation of :py:mod:`pysteps.io.importers`
         containing the precipitation field in mm/h imported from a MeteoSwiss gif file.
     """
-    if not PIL_IMPORTED:
-        raise MissingOptionalDependency(
-            "PIL package is required to import "
-            "radar reflectivity composite from MeteoSwiss"
-            "but it is not installed"
-        )
-
     geodata = _import_mch_geodata()
 
     metadata = geodata
@@ -1775,12 +1730,6 @@ def import_saf_crri(
         Dataset as described in the documentation of :py:mod:`pysteps.io.importers`
         containing the rainfall field in mm/h imported from the CRRI SAF netcdf file.
     """
-    if not NETCDF4_IMPORTED:
-        raise MissingOptionalDependency(
-            "netCDF4 package is required to import CRRI SAF products "
-            "but it is not installed"
-        )
-
     geodata = _import_saf_crri_geodata(filename)
     metadata = geodata
 
@@ -1918,13 +1867,6 @@ def import_dwd_hdf5(filename, qty="RATE", fillna=np.nan, dtype="double", **kwarg
         raise MissingOptionalDependency(
             "h5py package is required to import "
             "radar reflectivity composites using ODIM HDF5 specification "
-            "but it is not installed"
-        )
-
-    if not PYPROJ_IMPORTED:
-        raise MissingOptionalDependency(
-            "pyproj package is required to import "
-            "DWD's radar reflectivity composite "
             "but it is not installed"
         )
 

@@ -19,8 +19,6 @@ from pysteps.blending.utils import (
 from pysteps.utils.check_norain import check_norain
 from pysteps.xarray_helpers import convert_input_to_xarray_dataset
 
-pytest.importorskip("netCDF4")
-
 precip_nwp = np.zeros((24, 564, 564))
 
 for t in range(precip_nwp.shape[0]):

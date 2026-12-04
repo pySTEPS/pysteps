@@ -148,21 +148,11 @@ def get_precipitation_fields(
         As described in the documentation of :py:mod:`pysteps.io.importers`.
     """
 
-    if source == "bom":
-        pytest.importorskip("netCDF4")
-
-    if source == "fmi":
-        pytest.importorskip("pyproj")
-
     if source == "fmi_geotiff":
-        pytest.importorskip("pyproj")
         pytest.importorskip("rioxarray")
 
     if source == "knmi":
         pytest.importorskip("h5py")
-
-    if source == "mch":
-        pytest.importorskip("PIL")
 
     if source == "dwd":
         pytest.importorskip("h5py")
@@ -170,15 +160,11 @@ def get_precipitation_fields(
     if source == "opera":
         pytest.importorskip("h5py")
 
-    if source == "saf":
-        pytest.importorskip("netCDF4")
-
     if source == "mrms":
         pytest.importorskip("pygrib")
 
     if source == "rmi":
         pytest.importorskip("rasterio")
-        pytest.importorskip("pyproj")
 
     try:
         date = _reference_dates[source]

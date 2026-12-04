@@ -76,8 +76,6 @@ def test_io_export_netcdf_one_member_one_time_step(
     Also, test that the exported file can be read by the importer.
     """
 
-    pytest.importorskip("pyproj")
-
     precip_dataset: xr.Dataset = get_precipitation_fields(
         num_prev_files=2, return_raw=True, source="fmi"
     )
