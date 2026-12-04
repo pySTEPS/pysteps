@@ -85,10 +85,9 @@ _radar_precip_var = radar_dataset.attrs["precip_var"]
 if radar_dataset[_radar_precip_var].attrs.get("transform", "unset") is None:
     del radar_dataset[_radar_precip_var].attrs["transform"]
 
-# Import the NWP data. The pysteps-nwp-importers plugin has not been migrated
-# to the new xarray-based data model yet: it returns an (unstructured-grid)
-# precip DataArray together with an old-style (precip, quality, metadata)
-# tuple, which we reproject and wrap into an xarray dataset by hand below.
+# Import the NWP data with the pysteps-nwp-importers plugin. It returns the
+# ICON data on its unstructured grid, with dimensions (ens_number, time, cell),
+# which we reproject onto the radar grid below.
 filename = os.path.join(
     nwp_data_source["root_path"],
     datetime.strftime(date_nwp, nwp_data_source["path_fmt"]),

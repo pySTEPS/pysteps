@@ -67,7 +67,7 @@ while curdate <= enddate:
             datasource["fn_pattern"],
             datasource["fn_ext"],
             datasource["timestep"],
-            num_prev_files=9,
+            num_prev_files=num_prev_files,
         )
     except IOError:
         curdate += timedelta(minutes=datasource["timestep"])
@@ -77,12 +77,12 @@ while curdate <= enddate:
         curdate += timedelta(minutes=datasource["timestep"])
         continue
 
-    R, _, metadata = io.readers.read_timeseries(
-        fns, importer, **datasource["importer_kwargs"]
-    )
+    dataset = io.readers.read_timeseries(fns, importer, **datasource["importer_kwargs"])
+    precip_var = dataset.attrs["precip_var"]
+    R = dataset[precip_var].values
 
-    # TODO: Here we assume that metadata["xpixelsize"] = metadata["ypixelsize"]
-    vsf = 60.0 / datasource["timestep"] * metadata["xpixelsize"] / 1000.0
+    # TODO: Here we assume that the x and y pixel sizes are equal
+    vsf = 60.0 / datasource["timestep"] * abs(dataset.x.attrs["stepsize"]) / 1000.0
 
     missing_data = False
     for i in range(R.shape[0]):
@@ -94,18 +94,20 @@ while curdate <= enddate:
         curdate += timedelta(minutes=datasource["timestep"])
         continue
 
-    R[~np.isfinite(R)] = metadata["zerovalue"]
+    # R is a view on the dataset's data, so this updates the dataset in place
+    R[~np.isfinite(R)] = dataset[precip_var].attrs["zerovalue"]
     if use_precip_mask:
         MASK = np.any(R < R_min, axis=0)
-    R = transformation.dB_transform(R)[0]
+    dataset = transformation.dB_transform(dataset)
 
     if args.oflow == "vet":
-        R_ = R[-2:, :, :]
+        dataset_ = dataset.isel(time=slice(-2, None))
     else:
-        R_ = R
+        dataset_ = dataset
 
     # TODO: Allow the user to supply parameters for the optical flow.
-    V = oflow(R_) * vsf
+    dataset_ = oflow(dataset_)
+    V = np.stack([dataset_["velocity_x"].values, dataset_["velocity_y"].values]) * vsf
     # discard the motion field if the mean velocity is abnormally large
     if np.nanmean(np.linalg.norm(V, axis=0)) > 0.5 * R.shape[1]:
         curdate += timedelta(minutes=datasource["timestep"])
