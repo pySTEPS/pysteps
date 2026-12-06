@@ -137,7 +137,7 @@ line-ending = "lf"
 build-frontend = "build[uv]"
 
 [tool.cibuildwheel.macos]
-environment = { CC="gcc-13", CXX="g++-13" }
+environment = { CC="gcc-13", CXX="g++-13", MACOSX_DEPLOYMENT_TARGET="16.0" }
 
 [tool.setuptools.packages.find]
 include = ["pysteps*"]
