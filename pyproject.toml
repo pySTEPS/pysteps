@@ -136,5 +136,8 @@ line-ending = "lf"
 [tool.cibuildwheel]
 build-frontend = "build[uv]"
 
+[tool.cibuildwheel.macos]
+environment = { CC="gcc-13", CXX="g++-13" }
+
 [tool.setuptools.packages.find]
 include = ["pysteps*"]
