@@ -46,7 +46,7 @@ jobs:
   pypi-publish:
     runs-on: ubuntu-latest
 
-    # if: github.event_name == 'release' && github.event.action == 'published'
+    if: github.event_name == 'release' && github.event.action == 'published'
 
     needs:
       - build-sdist
@@ -85,9 +85,5 @@ jobs:
             dist/*
             wheelhouse/*
 
-      - run: |
-          ls -alR dist/
-          ls -alR wheelhouse/
-
-      # - name: Publish release distributions to PyPI
-      #   run: uv publish "dist/*.tar.gz" "dist/*.tar.gz.publish.attestation"
+      - name: Publish source distribution and wheels to PyPI
+        run: uv publish "dist/*.tar.gz" "dist/*.tar.gz.publish.attestation" "wheelhouse/*.whl" "wheelhouse/*.whl.publish.attestation"
