@@ -127,3 +127,13 @@ select = [
 [tool.ruff.format]
 # Use `\n` line endings for all files
 line-ending = "lf"
+
+#########################################################################################
+# Build Python wheels
+#########################################################################################
+
+[tool.cibuildwheel]
+build-frontend = "build[uv]"
+
+[tool.setuptools.packages.find]
+include = ["pysteps*"]
