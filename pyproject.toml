@@ -139,6 +139,7 @@ build-frontend = "build[uv]"
 
 [tool.cibuildwheel.macos]
 before-all = "brew install libomp"
+environment = { MACOSX_DEPLOYMENT_TARGET = "13.0", CC = "/usr/bin/clang", CXX = "/usr/bin/clang++", CPPFLAGS = "-I$(brew --prefix libomp)/include", LDFLAGS = "-L$(brew --prefix libomp)/lib -lomp" }
 
 [tool.setuptools.packages.find]
 include = ["pysteps*"]
