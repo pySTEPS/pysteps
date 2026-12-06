@@ -137,5 +137,8 @@ line-ending = "lf"
 [tool.cibuildwheel]
 build-frontend = "build[uv]"
 
+[tool.cibuildwheel.macos]
+before-all = "brew install libomp"
+
 [tool.setuptools.packages.find]
 include = ["pysteps*"]
