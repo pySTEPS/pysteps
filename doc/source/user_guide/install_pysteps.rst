@@ -74,6 +74,13 @@ project's folder::
 
     uv add git+https://github.com/pySTEPS/pysteps
 
+Install with conda
+------------------
+
+To install the prebuilt pysteps package in your active conda environment, run::
+
+    conda install -c conda-forge pysteps
+
 Install from source with pip
 ----------------------------
 
@@ -168,7 +175,11 @@ that can be accessed as attributes or as items.
 Final test: import pysteps in Python
 ------------------------------------
 
-From the pysteps folder (or your own uv project), run::
+If you installed with conda, run this in the same environment::
+
+    python -c "import pysteps"
+
+If you installed with uv, run this from the pysteps folder or your own uv project::
 
     uv run python -c "import pysteps"
 
