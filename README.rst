@@ -12,7 +12,7 @@ pysteps - Python framework for short-term ensemble prediction systems
     * - status
       - |test| |docs| |codecov| |codacy|
     * - package
-      - |github| |pypi| |zenodo|
+      - |github| |pypi| |conda| |zenodo|
     * - community
       - |contributors| |downloads| |license|
 
@@ -36,6 +36,10 @@ pysteps - Python framework for short-term ensemble prediction systems
 .. |pypi| image:: https://badge.fury.io/py/pysteps.svg
     :target: https://pypi.org/project/pysteps/
     :alt: Latest PyPI version
+
+.. |conda| image:: https://anaconda.org/conda-forge/pysteps/badges/version.svg
+    :target: https://anaconda.org/conda-forge/pysteps
+    :alt: Latest conda-forge version
 
 .. |license| image:: https://img.shields.io/badge/License-BSD%203--Clause-blue.svg
     :alt: License
@@ -90,7 +94,7 @@ Use pysteps to compute and plot a radar extrapolation nowcast in Google Colab wi
 Installation
 ============
 
-PySTEPS can be installed from the GitHub repository or from PyPI.
+PySTEPS can be installed from the GitHub repository, PyPI, or conda-forge.
 
 To install from the GitHub repository, clone it and use `uv <https://docs.astral.sh/uv/getting-started/installation/>`_ to install its dependencies::
 
@@ -105,6 +109,10 @@ To install the latest stable release from PyPI, run::
 or, if using `uv`, run::
 
     uv pip install pysteps
+
+To install from conda-forge in the active conda environment, run::
+
+    conda install -c conda-forge pysteps
 
 Usage
 =====
