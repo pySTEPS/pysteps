@@ -25,7 +25,12 @@ jobs:
           path: dist/
 
   build-wheel:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ "ubuntu-latest", "macos-latest", "windows-latest" ]
+
+    runs-on: ${{ matrix.os }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -34,7 +39,7 @@ jobs:
       - name: Upload wheel
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: release-wheel
+          name: "release-wheel-${{ matrix.os }}"
           path: wheelhouse/
 
   pypi-publish:
