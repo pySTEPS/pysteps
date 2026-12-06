@@ -28,24 +28,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ "ubuntu-latest", "macos-26", "macos-26-intel", "windows-latest" ]
+        os: [ "ubuntu-latest", "macos-26", "windows-latest" ]
 
     runs-on: ${{ matrix.os }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
-      - name: Build wheel (MacOS arm64)
-        if: matrix.os == 'macos-26'
-        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e
-        env:
-          CIBW_ENVIRONMENT: "CC=gcc-13 CXX=g++-13 MACOSX_DEPLOYMENT_TARGET=16.0"
-      - name: Build wheel (MacOS x64)
-        if: matrix.os == 'macos-26-intel'
-        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e
-        env:
-          CIBW_ENVIRONMENT: "CC=gcc-13 CXX=g++-13"
-      - name: Build wheel (Linux & Windows)
+      - name: Build wheel
         uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e
       - name: Upload wheel
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
