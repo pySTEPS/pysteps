@@ -1,6 +1,8 @@
 name: Publish Python Package
 
 on:
+  pull_request:
+    branches: [main]
   release:
     types: [published]
 
@@ -8,25 +10,47 @@ permissions:
   contents: read
 
 jobs:
-  release-build:
+  build-sdist:
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
       - name: Build release distributions
-        run: uv build
+        run: uv build --sdist
       - name: Upload distributions
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: release-dists
-          path: dist/
+          name: release-sdist
+          path: dist/*.tar.gz
+
+  build-wheel:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ "ubuntu-latest", "macos-26", "windows-latest" ]
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+      - name: Build wheel
+        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e
+      - name: Upload wheel
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: "release-wheel-${{ matrix.os }}"
+          path: wheelhouse/*.whl
 
   pypi-publish:
     runs-on: ubuntu-latest
 
+    if: github.event_name == 'release' && github.event.action == 'published'
+
     needs:
-      - release-build
+      - build-sdist
+      - build-wheel
 
     permissions:
       # IMPORTANT: this permission is mandatory for trusted publishing
@@ -37,14 +61,34 @@ jobs:
       name: pypi
 
     steps:
-      - name: Retrieve release distributions
+      - name: Retrieve source distribution
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: release-dists
+          name: release-sdist
           path: dist/
+
+      - name: Retrieve Linux wheels
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: release-wheel-ubuntu-latest
+          path: wheelhouse/
+      - name: Retrieve MacOS wheels
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: release-wheel-macos-26
+          path: wheelhouse/
+      - name: Retrieve Windows wheels
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: release-wheel-windows-latest
+          path: wheelhouse/
 
       - name: Generate PEP 740 attestations
         uses: astral-sh/attest-action@39b6ce43875c196a579e31635b11aa2a2036384a
+        with:
+          paths: |
+            dist/*
+            wheelhouse/*
 
-      - name: Publish release distributions to PyPI
-        run: uv publish "dist/*.tar.gz" "dist/*.tar.gz.publish.attestation"
+      - name: Publish source distribution and wheels to PyPI
+        run: uv publish "dist/*.tar.gz" "dist/*.tar.gz.publish.attestation" "wheelhouse/*.whl" "wheelhouse/*.whl.publish.attestation"

@@ -22,11 +22,12 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Operating System :: OS Independent",
 ]
 readme = "README.rst"
 version = "2.0.0"
-requires-python = ">=3.11.5,<3.14.0"
+requires-python = ">=3.11.5,<3.15.0"
 dependencies = [
     "jsmin",
     "jsonschema",
@@ -127,3 +128,16 @@ select = [
 [tool.ruff.format]
 # Use `\n` line endings for all files
 line-ending = "lf"
+
+#########################################################################################
+# Build Python wheels
+#########################################################################################
+
+[tool.cibuildwheel]
+build-frontend = "build[uv]"
+
+[tool.cibuildwheel.macos]
+environment = { CC="gcc-13", CXX="g++-13", MACOSX_DEPLOYMENT_TARGET="16.0" }
+
+[tool.setuptools.packages.find]
+include = ["pysteps*"]
