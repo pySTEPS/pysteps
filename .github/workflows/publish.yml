@@ -37,7 +37,11 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
       - name: Install LLVM (MacOS)
         if: matrix.os == 'macos-latest'
-        run: brew install llvm
+        run: |
+          brew install llvm
+          export PATH="/usr/local/opt/llvm/bin:$PATH"
+          export CC="/usr/local/opt/llvm/bin/clang"
+          export CXX="/usr/local/opt/llvm/bin/clang++"
       - name: Build wheel
         uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e
       - name: Upload wheel
