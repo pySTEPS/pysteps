@@ -481,12 +481,12 @@ def det_cont_fct_compute(err, scores=""):
 
     Parameters
     ----------
-    err: dict
+    err : dict
         A verification error object initialized with
         :py:func:`pysteps.verification.detcontscores.det_cont_fct_init` and
         populated with
         :py:func:`pysteps.verification.detcontscores.det_cont_fct_accum`.
-    scores: {string, list of strings}, optional
+    scores : {string, list of strings}, optional
         The name(s) of the scores. The default, scores="", will compute all
         available scores.
         The available score names are:

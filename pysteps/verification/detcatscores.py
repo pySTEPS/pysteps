@@ -89,7 +89,7 @@ def det_cat_fct(pred, obs, thr, scores="", axis=None):
 
     See also
     --------
-    :py:func:`pysteps.verification.detcatscores.det_cont_fct`
+    :py:func:`pysteps.verification.detcontscores.det_cont_fct`
     """
 
     contab = det_cat_fct_init(thr, axis)
@@ -118,7 +118,7 @@ def det_cat_fct_init(thr, axis=None):
 
     Returns
     -------
-    out: dict
+    out : dict
         The contingency table object.
     """
 

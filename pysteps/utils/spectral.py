@@ -131,10 +131,10 @@ def rapsd(
 
     Returns
     -------
-    out: ndarray
+    out : ndarray
         One-dimensional array containing the RAPSD. The length of the array is
         int(l/2) (if l is even) or int(l/2)+1 (if l is odd), where l=max(m,n).
-    freq: ndarray
+    freq : ndarray
         One-dimensional array containing the Fourier frequencies.
 
     References

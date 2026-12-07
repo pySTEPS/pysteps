@@ -163,12 +163,12 @@ def reldiag(P_f, X_o, X_min, n_bins=10, min_count=10):
         the threshold ``X_min``.
     X_min : float
         Precipitation intensity threshold for yes/no prediction.
-    n_bins: int, optional
+    n_bins : int, optional
         Number of bins to use in the reliability diagram. Defaults to 10.
-    min_count: int, optional
+    min_count : int, optional
         Minimum number of samples required for each bin. A zero value is
         assigned if the number of samples in a bin is smaller than
-        ``bin_count``. Defaults to 10.
+        ``min_count``. Defaults to 10.
 
     Returns
     -------
@@ -197,7 +197,7 @@ def reldiag_init(X_min, n_bins=10, min_count=10):
     min_count : int, optional
         Minimum number of samples required for each bin. A zero value is
         assigned if the number of samples in a bin is smaller than
-        ``bin_count``. Defaults to 10.
+        ``min_count``. Defaults to 10.
 
     Returns
     -------
