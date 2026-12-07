@@ -1,4 +1,3 @@
-# -- coding: utf-8 --
 """
 pysteps.verification.salscores
 ==============================
@@ -61,9 +60,9 @@ def sal(
     Parameters
     ----------
     prediction: array-like
-        Array of shape (m,n) with prediction data. NaNs are ignored.
+        Array of shape (y,x) with prediction data. NaNs are ignored.
     observation: array-like
-        Array of shape (m,n)  with observation data. NaNs are ignored.
+        Array of shape (y,x)  with observation data. NaNs are ignored.
     thr_factor: float, optional
         Factor used to compute the detection threshold as in eq. 1 of :cite:`WHZ2009`.
         If not None, this is used to identify coherent objects enclosed by the
@@ -121,9 +120,9 @@ def sal_structure(
     Parameters
     ----------
     prediction: array-like
-        Array of shape (m,n) with prediction data. NaNs are ignored.
+        Array of shape (y,x) with prediction data. NaNs are ignored.
     observation: array-like
-        Array of shape (m,n) with observation data. NaNs are ignored.
+        Array of shape (y,x) with observation data. NaNs are ignored.
     thr_factor: float, optional
         Factor used to compute the detection threshold as in eq. 1 of :cite:`WHZ2009`.
         If not None, this is used to identify coherent objects enclosed by the
@@ -173,9 +172,9 @@ def sal_amplitude(prediction, observation):
     Parameters
     ----------
     prediction: array-like
-        Array of shape (m,n) with prediction data. NaNs are ignored.
+        Array of shape (y,x) with prediction data. NaNs are ignored.
     observation: array-like
-        Array of shape (m,n)  with observation data. NaNs are ignored.
+        Array of shape (y,x)  with observation data. NaNs are ignored.
 
     Returns
     -------
@@ -208,9 +207,9 @@ def sal_location(
     Parameters
     ----------
     prediction: array-like
-        Array of shape (m,n) with prediction data. NaNs are ignored.
+        Array of shape (y,x) with prediction data. NaNs are ignored.
     observation: array-like
-        Array of shape (m,n)  with observation data. NaNs are ignored.
+        Array of shape (y,x)  with observation data. NaNs are ignored.
     thr_factor: float, optional
         Factor used to compute the detection threshold as in eq. 1 of :cite:`WHZ2009`.
         If not None, this is used to identify coherent objects enclosed by the
@@ -253,9 +252,9 @@ def _sal_l1_param(prediction, observation):
     Parameters
     ----------
     prediction: array-like
-        Array of shape (m,n) with prediction data. NaNs are ignored.
+        Array of shape (y,x) with prediction data. NaNs are ignored.
     observation: array-like
-        Array of shape (m,n) with observation data. NaNs are ignored.
+        Array of shape (y,x) with observation data. NaNs are ignored.
 
     Returns
     -------
@@ -278,9 +277,9 @@ def _sal_l2_param(prediction, observation, thr_factor, thr_quantile, tstorm_kwar
     Parameters
     ----------
     prediction: array-like
-        Array of shape (m,n) with prediction data. NaNs are ignored.
+        Array of shape (y,x) with prediction data. NaNs are ignored.
     observation: array-like
-        Array of shape (m,n)  with observation data. NaNs are ignored.
+        Array of shape (y,x)  with observation data. NaNs are ignored.
     thr_factor: float
         Factor used to compute the detection threshold as in eq. 1 of :cite:`WHZ2009`.
         If not None, this is used to identify coherent objects enclosed by the
@@ -316,7 +315,7 @@ def _sal_detect_objects(precip, thr_factor, thr_quantile, tstorm_kwargs):
     Parameters
     ----------
     precip: array-like
-        Array of shape (m,n) containing input data. Nan values are ignored.
+        Array of shape (y,x) containing input data. Nan values are ignored.
     thr_factor: float
         Factor used to compute the detection threshold as in eq. 1 of :cite:`WHZ2009`.
         If not None, this is used to identify coherent objects enclosed by the
@@ -421,7 +420,7 @@ def _sal_weighted_distance(precip, thr_factor, thr_quantile, tstorm_kwargs):
     Parameters
     ----------
     precip: array-like
-        Array of shape (m,n). NaNs are ignored.
+        Array of shape (y,x). NaNs are ignored.
     thr_factor: float
         Factor used to compute the detection threshold as in eq. 1 of :cite:`WHZ2009`.
         If not None, this is used to identify coherent objects enclosed by the

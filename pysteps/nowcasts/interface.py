@@ -7,21 +7,22 @@ nowcasts.
 
 The methods in the nowcasts module implement the following interface:
 
-    ``forecast(precip, velocity, timesteps, **keywords)``
+    ``forecast(dataset, timesteps, **keywords)``
 
-where precip is a (m,n) array with input precipitation field to be advected and
-velocity is a (2,m,n) array containing the x- and y-components of
-the m x n advection field.
+where dataset is an xarray dataset as described in the documentation of
+:py:mod:`pysteps.io.importers`, containing the input precipitation field to be advected
+and the x- and y-components of the advection field in the ``velocity_x`` and
+``velocity_y`` data variables.
 timesteps can be an integer or a list. An integer specifies the number of time
 steps to forecast, where the output time step is taken from the inputs.
 Irregular time steps can be given in a list.
 The interface accepts optional keyword arguments specific to the given method.
 
 The output depends on the type of the method.
-For deterministic methods, the output is a three-dimensional array of shape
-(num_timesteps,m,n) containing a time series of nowcast precipitation fields.
+For deterministic methods, the output is a dataset with the dimensions
+(time,y,x) containing a time series of nowcast precipitation fields.
 For stochastic methods that produce an ensemble, the output is a
-four-dimensional array of shape (num_ensemble_members,num_timesteps,m,n).
+dataset with the dimensions (ens_number,time,y,x).
 The time step of the output is taken from the inputs.
 
 .. autosummary::

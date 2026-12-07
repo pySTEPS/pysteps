@@ -22,11 +22,12 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Operating System :: OS Independent",
 ]
 readme = "README.rst"
-version = "2.0.0-rc.1"
-requires-python = ">=3.11.0,<3.14.0"
+version = "2.1.0rc1"
+requires-python = ">=3.11.5,<3.15.0"
 dependencies = [
     "jsmin",
     "jsonschema",
@@ -52,6 +53,7 @@ optional = [
     "pyfftw",
     "pywavelets",
     "rasterio",
+    "rioxarray>=0.19.0",
     "scikit-image",
     "scikit-learn",
 ]
@@ -65,9 +67,24 @@ gdal =[
     "wheel",
 ]
 
+doc = [
+    # Additional requirements related to the documentation build only
+    "sphinx",
+    "sphinxcontrib.bibtex",
+    "sphinx-book-theme",
+    "sphinx_gallery",
+    "scikit-image",
+    "scikit-learn",
+    "pandas",
+    "pysteps-nwp-importers>=2",
+    "pygrib",
+    "h5py",
+    "cartopy>=0.18",  # for the maps in the gallery examples
+]
+
 [dependency-groups]
 dev = [
-    "bandit",
+    "bandit[sarif]",
     "pre-commit",
     "pytest",
     "pytest-cov",
@@ -75,7 +92,7 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/you/my-package"
+Homepage = "https://github.com/pySTEPS/pysteps"
 Source = "https://github.com/pySTEPS/pysteps"
 Issues = "https://github.com/pySTEPS/pysteps/issues"
 CI = "https://github.com/pySTEPS/pysteps/actions"
@@ -88,19 +105,10 @@ Documentation = "https://pysteps.readthedocs.io"
 
 [tool.bandit]
 assert_used = { skips = ["*/test_*.py"] }
-skips = [
-    # 2026-10-04: These are allowed so the tests can pass. Please check this list for unwanted issues.
-    'B101',  # allow asserts
-    'B301',  # allow pickles
-    'B403',  # allow pickle to be imported
-    'B603',  # allow subprocess
-    'B404',  # allow subprocess to be imported
-    'B607',  # allow process to start with partial path\
-    'B310',  # allow request.urlretrieve
-]
 exclude_dirs = [
     ".venv",
     "dist",
+    "doc",
     "pysteps/tests"
 ]
 
@@ -121,5 +129,15 @@ select = [
 # Use `\n` line endings for all files
 line-ending = "lf"
 
-[tool.setuptools]
-py-modules = ["pysteps"]
+#########################################################################################
+# Build Python wheels
+#########################################################################################
+
+[tool.cibuildwheel]
+build-frontend = "build[uv]"
+
+[tool.cibuildwheel.macos]
+environment = { CC="gcc-13", CXX="g++-13", MACOSX_DEPLOYMENT_TARGET="16.0" }
+
+[tool.setuptools.packages.find]
+include = ["pysteps*"]

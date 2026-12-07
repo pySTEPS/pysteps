@@ -12,52 +12,9 @@ The methods in this module implement the following interface::
 where xxx is the name (or abbreviation) of the file format and filename is the
 name of the input file.
 
-The output of each method is a two-element tuple containing the nowcast array
-and a metadata dictionary.
-
-The metadata dictionary contains the following mandatory key-value pairs:
-
-.. tabularcolumns:: |p{2cm}|L|
-
-+------------------+----------------------------------------------------------+
-|       Key        |                Value                                     |
-+==================+==========================================================+
-|    projection    | PROJ.4-compatible projection definition                  |
-+------------------+----------------------------------------------------------+
-|    x1            | x-coordinate of the lower-left corner of the data raster |
-+------------------+----------------------------------------------------------+
-|    y1            | y-coordinate of the lower-left corner of the data raster |
-+------------------+----------------------------------------------------------+
-|    x2            | x-coordinate of the upper-right corner of the data raster|
-+------------------+----------------------------------------------------------+
-|    y2            | y-coordinate of the upper-right corner of the data raster|
-+------------------+----------------------------------------------------------+
-|    xpixelsize    | grid resolution in x-direction                           |
-+------------------+----------------------------------------------------------+
-|    ypixelsize    | grid resolution in y-direction                           |
-+------------------+----------------------------------------------------------+
-|    yorigin       | a string specifying the location of the first element in |
-|                  | the data raster w.r.t. y-axis:                           |
-|                  | 'upper' = upper border                                   |
-|                  | 'lower' = lower border                                   |
-+------------------+----------------------------------------------------------+
-|    institution   | name of the institution who provides the data            |
-+------------------+----------------------------------------------------------+
-|    timestep      | time step of the input data (minutes)                    |
-+------------------+----------------------------------------------------------+
-|    unit          | the physical unit of the data: 'mm/h', 'mm' or 'dBZ'     |
-+------------------+----------------------------------------------------------+
-|    transform     | the transformation of the data: None, 'dB', 'Box-Cox' or |
-|                  | others                                                   |
-+------------------+----------------------------------------------------------+
-|    accutime      | the accumulation time in minutes of the data, float      |
-+------------------+----------------------------------------------------------+
-|    threshold     | the rain/no rain threshold with the same unit,           |
-|                  | transformation and accutime of the data.                 |
-+------------------+----------------------------------------------------------+
-|    zerovalue     | it is the value assigned to the no rain pixels with the  |
-|                  | same unit, transformation and accutime of the data.      |
-+------------------+----------------------------------------------------------+
+The output of each method is an xarray dataset containing the nowcast, with the
+variables and attributes as stored in the file. The attributes used by pysteps are
+described in the documentation of :py:mod:`pysteps.io.importers`.
 
 Available Nowcast Importers
 ---------------------------
@@ -71,18 +28,48 @@ Available Nowcast Importers
 import numpy as np
 import xarray as xr
 
-from pysteps.exceptions import MissingOptionalDependency
+_ACCEPTED_PRECISIONS = ["float32", "float64", "single", "double"]
 
-try:
-    import netCDF4
-
-    NETCDF4_IMPORTED = True
-except ImportError:
-    NETCDF4_IMPORTED = False
+_KNOWN_PRECIP_VARIABLE_NAMES = ("precip_intensity", "precip_accum", "reflectivity")
 
 
-# XR: need to implement dtype and fillna once exporter is fixed as we need to
-# apply those transformation on precip_var, which is not known set in the currently openend file
+def _find_precip_variable(dataset):
+    """
+    Find the precipitation variable in an imported nowcast dataset.
+
+    The variable is identified by the dataset attribute 'precip_var' if
+    present, and otherwise by matching the variable names written by the
+    pysteps netcdf exporter.
+    """
+    precip_var = dataset.attrs.get("precip_var")
+    if precip_var is not None:
+        if precip_var not in dataset.data_vars:
+            raise KeyError(
+                "The precipitation variable '{}' indicated by the dataset "
+                "attribute 'precip_var' is not present in the file. The "
+                "available variables are: {}".format(
+                    precip_var, sorted(dataset.data_vars)
+                )
+            )
+        return precip_var
+
+    candidates = [
+        name
+        for name in dataset.data_vars
+        if name in _KNOWN_PRECIP_VARIABLE_NAMES and "time" in dataset[name].dims
+    ]
+    if len(candidates) != 1:
+        raise KeyError(
+            "Unable to identify the precipitation variable in the file. "
+            "Expected exactly one of {} having a time dimension, but found "
+            "{}. Write the file with a 'precip_var' dataset attribute to "
+            "identify it explicitly.".format(
+                list(_KNOWN_PRECIP_VARIABLE_NAMES), candidates
+            )
+        )
+    return candidates[0]
+
+
 def import_netcdf_pysteps(
     filename, dtype="double", fillna=np.nan, onerror="warn", **kwargs
 ):
@@ -91,46 +78,58 @@ def import_netcdf_pysteps(
     to the CF 1.7 specification.
 
     If an error occurs during the import, the corresponding error message
-    is shown, and ( None, None ) is returned.
+    is shown, and None is returned.
 
     Parameters
     ----------
     filename: str
         Name of the file to import.
     dtype: str
-        Data-type to which the array is cast.
+        Data-type to which the precipitation variable is cast. The other
+        variables and coordinates are left unchanged.
         Valid values:  "float32", "float64", "single", and "double".
-    fillna:
-        TODO:
+    fillna: float or np.nan, optional
+        Value used to replace missing (non-finite) precipitation values.
+        Defaults to np.nan, meaning that missing values are kept as NaN.
     onerror: str
         Define the behavior if an exception is raised during the import.
-        - "warn": Print an error message and return (None, None)
+        - "warn": Print an error message and return None
         - "raise": Raise an exception
 
     Returns
     -------
-    precipitation: 2D array, float32
-        Precipitation field in mm/h. The dimensions are [latitude, longitude].
-        The first grid point (0,0) corresponds to the upper left corner of the
-        domain, while (last i, last j) denote the lower right corner.
-    metadata: dict
-        Associated metadata (pixel sizes, map projections, etc.).
+    out: xarray.Dataset or None
+        Dataset containing the nowcast, as read from the file. None if the
+        import failed and onerror="warn".
     """
-    if not NETCDF4_IMPORTED:
-        raise MissingOptionalDependency(
-            "netCDF4 package is required to import pysteps netcdf "
-            "nowcasts but it is not installed"
+    if dtype not in _ACCEPTED_PRECISIONS:
+        raise ValueError(
+            "The selected precision does not correspond to a valid value. "
+            "The accepted values are: " + str(_ACCEPTED_PRECISIONS)
         )
 
     onerror = onerror.lower()
     if onerror not in ["warn", "raise"]:
         raise ValueError("'onerror' keyword must be 'warn' or 'raise'.")
+
     try:
         dataset = xr.open_dataset(filename)
-        return dataset
+        precip_var = _find_precip_variable(dataset)
+        dataset.attrs["precip_var"] = precip_var
     except Exception as er:
         if onerror == "warn":
             print("There was an error processing the file", er)
-            return None, None
+            return None
         else:
             raise er
+
+    if fillna is not np.nan:
+        attrs = dataset[precip_var].attrs
+        dataset[precip_var] = dataset[precip_var].where(
+            np.isfinite(dataset[precip_var]), fillna
+        )
+        dataset[precip_var].attrs = attrs
+
+    dataset[precip_var] = dataset[precip_var].astype(dtype)
+
+    return dataset

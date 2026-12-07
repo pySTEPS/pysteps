@@ -59,7 +59,7 @@ def proesmans(
 
     Returns
     -------
-    out: ndarray
+    out: xarray.Dataset
         The input dataset with the advection field added in the ``velocity_x``
         and ``velocity_y`` data variables.
 

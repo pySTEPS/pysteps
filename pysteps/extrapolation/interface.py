@@ -8,9 +8,9 @@ The functions in the extrapolation module implement the following interface::
     ``extrapolate(extrap, precip, velocity, timesteps, outval=np.nan, **keywords)``
 
 where *extrap* is an extrapolator object returned by the initialize function,
-*precip* is a (m,n) array with input precipitation field to be advected and
-*velocity* is a (2,m,n) array containing  the x- and y-components of
-the m x n advection field.
+*precip* is a (y,x) array with input precipitation field to be advected and
+*velocity* is a (2,y,x) array containing  the x- and y-components of
+the (y,x) advection field.
 timesteps is an integer or list specifying the time steps to extrapolate. If
 an integer is given, a range of uniformly spaced steps 1,2,...,timesteps is
 created. If a list is given, it is assumed to represent a sequence of
@@ -22,7 +22,7 @@ Optional keyword arguments that are specific to a given extrapolation
 method are passed as a dictionary.
 
 The output of each method is an array that contains the time series of
-extrapolated fields of shape (num_timesteps, m, n).
+extrapolated fields of shape (num_timesteps, y, x).
 
 .. currentmodule:: pysteps.extrapolation.interface
 

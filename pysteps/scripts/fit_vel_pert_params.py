@@ -4,7 +4,7 @@ and optionally plots the results. For a description of the method, see
 :cite:`BPS2006`."""
 
 import argparse
-import pickle
+import json
 
 import numpy as np
 from matplotlib import pyplot
@@ -26,8 +26,8 @@ argparser.add_argument(
 )
 args = argparser.parse_args()
 
-with open(args.inputfile, "rb") as f:
-    results = pickle.load(f)
+with open(args.inputfile) as f:
+    results = {float(lt): v for lt, v in json.load(f).items()}
 
 f = lambda t, a, b, c: a * pow(t, b) + c
 

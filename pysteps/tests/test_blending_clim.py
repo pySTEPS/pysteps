@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 
 
-import pickle
+import json
 import random
 from datetime import datetime, timedelta
 from os.path import exists, join
@@ -116,10 +116,10 @@ def test_save_skill(startdatestr, enddatestr, n_models, expected_skill_today, tm
         )
         currentdate += timestep
 
-    skill_today_file = join(outdir_path, "NWP_skill_today.pkl")
+    skill_today_file = join(outdir_path, "NWP_skill_today.json")
     assert exists(skill_today_file)
-    with open(skill_today_file, "rb") as f:
-        skill_today = pickle.load(f)
+    with open(skill_today_file) as f:
+        skill_today = json.load(f)
 
     # Check type
     assert isinstance(skill_today, dict)
@@ -128,7 +128,10 @@ def test_save_skill(startdatestr, enddatestr, n_models, expected_skill_today, tm
     assert "last_validtime" in skill_today
     assert_array_equal(skill_today["mean_skill"], expected_skill_today["mean_skill"])
     assert skill_today["n"] == expected_skill_today["n"]
-    assert skill_today["last_validtime"] == expected_skill_today["last_validtime"]
+    assert (
+        datetime.fromisoformat(skill_today["last_validtime"])
+        == expected_skill_today["last_validtime"]
+    )
 
     # Finally, check if the clim skill calculation returns an array of values
     clim_skill = calc_clim_skill(

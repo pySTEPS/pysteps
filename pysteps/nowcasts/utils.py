@@ -109,7 +109,7 @@ def compute_percentile_mask(precip, pct):
     Parameters
     ----------
     precip: array_like
-        Two-dimensional array of shape (m,n) containing the input precipitation
+        Two-dimensional array of shape (y,x) containing the input precipitation
         field.
     pct: float
         The percentile value.
@@ -117,7 +117,7 @@ def compute_percentile_mask(precip, pct):
     Returns
     -------
     out: ndarray_
-        Array of shape (m,n), where True/False values are assigned for pixels
+        Array of shape (y,x), where True/False values are assigned for pixels
         above/below the precipitation intensity corresponding to the given
         percentile.
     """
@@ -161,7 +161,7 @@ def zero_precipitation_forecast(
         forecasts are computed (relative to the input time step). The elements
         of the list are required to be in ascending order.
     precip: array-like
-        Array of shape (ar_order+1,m,n) containing the input precipitation fields
+        Array of shape (ar_order+1,y,x) containing the input precipitation fields
         ordered by timestamp from oldest to newest. The time steps between the
         inputs are assumed to be regular.
     callback: function, optional
@@ -183,7 +183,7 @@ def zero_precipitation_forecast(
     -------
     out: ndarray
         If return_output is True, a four-dimensional array of shape
-        (n_ens_members,num_timesteps,m,n) containing a time series of forecast
+        (n_ens_members,num_timesteps,y,x) containing a time series of forecast
         precipitation fields for each ensemble member. Otherwise, a None value
         is returned. The time series starts from t0+timestep, where timestep is
         taken from the input precipitation fields. If measure_time is True, the
@@ -288,10 +288,10 @@ def nowcast_main_loop(
     Parameters
     ----------
     precip : array_like
-        Array of shape (m,n) containing the most recently observed precipitation
+        Array of shape (y,x) containing the most recently observed precipitation
         field.
     velocity : array_like
-        Array of shape (2,m,n) containing the x- and y-components of the
+        Array of shape (2,y,x) containing the x- and y-components of the
         advection field.
     state : object
         The initial state of the nowcast model.
@@ -309,8 +309,8 @@ def nowcast_main_loop(
     func : function
         A function that takes the current state of the nowcast model and its
         parameters and returns a forecast field and the new state. The shape of
-        the forecast field is expected to be (m,n) for a deterministic nowcast
-        and (n_ens_members,m,n) for an ensemble.
+        the forecast field is expected to be (y,x) for a deterministic nowcast
+        and (n_ens_members,y,x) for an ensemble.
     extrap_kwargs : dict, optional
         Optional dictionary containing keyword arguments for the extrapolation
         method. See the documentation of pysteps.extrapolation.
@@ -318,7 +318,7 @@ def nowcast_main_loop(
         Optional list of functions that generate velocity perturbations. The
         length of the list is expected to be n_ens_members. The functions
         are expected to take lead time (relative to timestep index) as input
-        argument and return a perturbation field of shape (2,m,n).
+        argument and return a perturbation field of shape (2,y,x).
     params : dict, optional
         Optional dictionary containing keyword arguments for func.
     callback : function, optional
@@ -527,10 +527,10 @@ def nowcast_main_loop(
         if not ensemble:
             precip_forecast_out = precip_forecast_out[0, :]
 
-        if measure_time:
-            return precip_forecast_out, time.time() - starttime_total
-        else:
-            return precip_forecast_out
+    if measure_time:
+        return precip_forecast_out, time.time() - starttime_total
+    else:
+        return precip_forecast_out
 
 
 def print_ar_params(phi):

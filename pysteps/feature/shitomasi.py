@@ -60,7 +60,7 @@ def detection(
     Parameters
     ----------
     input_image: ndarray_ or MaskedArray_
-        Array of shape (m, n) containing the input image.
+        Array of shape (y, x) containing the input image.
 
         In case of ndarray_, invalid values (Nans or infs) are masked,
         otherwise the mask of the MaskedArray_ is used. Such mask defines a

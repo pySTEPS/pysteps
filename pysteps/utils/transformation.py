@@ -111,7 +111,7 @@ def boxcox_transform(
 
     elif inverse:
         if metadata["transform"] not in ["BoxCox", "log"]:
-            return precip_data, metadata
+            return dataset
 
         if Lambda is None:
             Lambda = metadata.pop("BoxCox_lambda", 0.0)
@@ -119,6 +119,10 @@ def boxcox_transform(
             threshold = metadata.get("threshold", -10.0)
         if zerovalue is None:
             zerovalue = 0.0
+
+        # Find the zeros before the back-transformation: for Lambda > 0, values
+        # below -1 / Lambda (e.g. the zero value) have no inverse and become NaN
+        zeros = precip_data < threshold
 
         # Apply inverse Box-Cox transform
         if Lambda == 0.0:
@@ -129,7 +133,7 @@ def boxcox_transform(
             precip_data = np.exp(np.log(Lambda * precip_data + 1) / Lambda)
             threshold = np.exp(np.log(Lambda * threshold + 1) / Lambda)
 
-        precip_data[precip_data < threshold] = zerovalue
+        precip_data[zeros] = zerovalue
 
         del metadata["transform"]
         metadata["zerovalue"] = zerovalue

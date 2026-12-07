@@ -10,24 +10,20 @@ pysteps - Python framework for short-term ensemble prediction systems
     * - docs
       - |stable| |colab| |gallery|
     * - status
-      - |test| |docs| |codecov| |codacy| |formatting|
+      - |test| |docs| |codecov| |codacy|
     * - package
-      - |github| |conda| |pypi| |zenodo|
+      - |github| |pypi| |conda| |zenodo|
     * - community
       - |contributors| |downloads| |license|
 
 
-.. |docs| image:: https://readthedocs.org/projects/pysteps/badge/?version=latest
+.. |docs| image:: https://app.readthedocs.org/projects/pysteps/badge/?version=latest
     :alt: Documentation Status
     :target: https://pysteps.readthedocs.io/
 
 .. |test| image:: https://github.com/pySTEPS/pysteps/workflows/Test%20pysteps/badge.svg
     :alt: Test pysteps
     :target: https://github.com/pySTEPS/pysteps/actions?query=workflow%3A"Test+Pysteps"
-
-.. |formatting| image:: https://github.com/pySTEPS/pysteps/workflows/Check%20formatting/badge.svg
-    :alt: Check formatting
-    :target: https://github.com/pySTEPS/pysteps/actions?query=workflow%3A"Check+formatting"
 
 .. |codecov| image:: https://codecov.io/gh/pySTEPS/pysteps/branch/main/graph/badge.svg
     :alt: Coverage
@@ -37,13 +33,13 @@ pysteps - Python framework for short-term ensemble prediction systems
     :target: https://github.com/pySTEPS/pysteps/releases/latest
     :alt: Latest github release
 
-.. |conda| image:: https://anaconda.org/conda-forge/pysteps/badges/version.svg
-    :target: https://anaconda.org/conda-forge/pysteps
-    :alt: Anaconda Cloud
-
 .. |pypi| image:: https://badge.fury.io/py/pysteps.svg
     :target: https://pypi.org/project/pysteps/
     :alt: Latest PyPI version
+
+.. |conda| image:: https://anaconda.org/conda-forge/pysteps/badges/version.svg
+    :target: https://anaconda.org/conda-forge/pysteps
+    :alt: Latest conda-forge version
 
 .. |license| image:: https://img.shields.io/badge/License-BSD%203--Clause-blue.svg
     :alt: License
@@ -53,9 +49,9 @@ pysteps - Python framework for short-term ensemble prediction systems
     :alt: GitHub contributors
     :target: https://github.com/pySTEPS/pysteps/graphs/contributors
 
-.. |downloads| image:: https://img.shields.io/conda/dn/conda-forge/pysteps
-    :alt: Conda downloads
-    :target: https://anaconda.org/conda-forge/pysteps
+.. |downloads| image:: https://img.shields.io/pypi/dm/pysteps
+    :alt: PyPI downloads
+    :target: https://pypistats.org/packages/pysteps
 
 .. |colab| image:: https://colab.research.google.com/assets/colab-badge.svg
     :alt: My first nowcast
@@ -73,9 +69,10 @@ pysteps - Python framework for short-term ensemble prediction systems
    :alt: Codacy Badge
    :target: https://app.codacy.com/gh/pySTEPS/pysteps?utm_source=github.com&utm_medium=referral&utm_content=pySTEPS/pysteps&utm_campaign=Badge_Grade
 
-.. |zenodo| image:: https://zenodo.org/badge/140263418.svg
+.. |zenodo| image:: https://zenodo.org/badge/DOI/10.5281/zenodo.2631910.svg
    :alt: DOI
-   :target: https://zenodo.org/badge/latestdoi/140263418
+   :target: https://doi.org/10.5281/zenodo.2631910
+   
 
 .. end-badges
 
@@ -97,12 +94,36 @@ Use pysteps to compute and plot a radar extrapolation nowcast in Google Colab wi
 Installation
 ============
 
-PySTEPS can be installed using `uv <https://docs.astral.sh/uv/getting-started/installation/>`_::
+PySTEPS can be installed from the GitHub repository, PyPI, or conda-forge.
 
+To install from the GitHub repository, clone it and use `uv <https://docs.astral.sh/uv/getting-started/installation/>`_ to install its dependencies::
+
+    git clone https://github.com/pySTEPS/pysteps.git
+    cd pysteps
     uv sync
+
+To install the latest stable release from PyPI, run::
+
+    pip install pysteps
+
+or, if using `uv`, run::
+
+    uv pip install pysteps
+
+To install from conda-forge in the active conda environment, run::
+
+    conda install -c conda-forge pysteps
 
 Usage
 =====
+
+If you installed pysteps with ``uv sync``, it lives in the virtual environment in the **.venv**
+folder. Either run your scripts through uv, for example::
+
+    uv run python my_script.py
+
+or activate the environment first with ``source .venv/bin/activate`` (Linux/macOS) or
+``.venv\Scripts\activate`` (Windows) and use ``python`` as usual.
 
 Have a look at the `gallery of examples <https://pysteps.readthedocs.io/en/stable/auto_examples/index.html>`__ to get a good overview of what pysteps can do.
 

@@ -24,8 +24,8 @@ def mean(X, ignore_nan=False, X_thr=None):
     Parameters
     ----------
     X: array_like
-        Array of shape (k, m, n) containing a k-member ensemble of forecast
-        fields of shape (m, n).
+        Array of shape (k, y, x) containing a k-member ensemble of forecast
+        fields of shape (y, x).
     ignore_nan: bool
         If True, ignore nan values.
     X_thr: float
@@ -35,7 +35,7 @@ def mean(X, ignore_nan=False, X_thr=None):
     Returns
     -------
     out: ndarray
-        Array of shape (m, n) containing the ensemble mean.
+        Array of shape (y, x) containing the ensemble mean.
     """
 
     X = np.asanyarray(X)

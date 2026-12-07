@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 Thunderstorm Detection and Tracking - T-DaTing
-============================================
+==============================================
 
 This example shows how to use the thunderstorm DaTing module. The example is based on
 MeteoSwiss radar data and uses the Cartesian composite of maximum reflectivity on a

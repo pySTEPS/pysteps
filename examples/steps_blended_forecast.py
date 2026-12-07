@@ -21,7 +21,6 @@ from pysteps.utils import conversion, transformation
 from pysteps.visualization import plot_precip_field
 from pysteps.xarray_helpers import (
     convert_input_to_xarray_dataset,
-    convert_output_to_xarray_dataset,
     geodata_from_dataset,
 )
 
@@ -66,9 +65,7 @@ fns = io.find_by_date(
 importer = io.get_method(importer_name, "importer")
 radar_dataset = io.read_timeseries(fns, importer, **importer_kwargs)
 
-# Import the NWP data. The pysteps-nwp-importers plugin has not been migrated
-# to the new xarray-based data model yet, so it still returns the old-style
-# (precip, quality, metadata) tuple. We wrap it into an xarray dataset by hand.
+# Import the NWP data.
 filename = os.path.join(
     nwp_data_source["root_path"],
     datetime.strftime(date_nwp, nwp_data_source["path_fmt"]),
@@ -78,39 +75,16 @@ filename = os.path.join(
 )
 
 nwp_importer = io.get_method("bom_nwp", "importer")
-nwp_precip, _, nwp_metadata = nwp_importer(filename)
+model_dataset = nwp_importer(filename)
 
 # Only keep the NWP forecasts from the last radar observation time (2020-10-31 04:00)
 # onwards
-
-nwp_precip = nwp_precip[24:43, :, :]
+model_dataset = model_dataset.sel(time=slice(date_radar, None)).isel(time=slice(0, 19))
 
 # blending.steps.forecast requires model_dataset to carry an "ens_number"
 # dimension (n_models/members). We only have one (deterministic) NWP model
-# here, so we add a leading dimension of size 1.
-if nwp_precip.ndim == 3:
-    nwp_precip = nwp_precip[None, :]
-
-# The importer sets metadata["transform"] = None to indicate "no transform",
-# but convert_input_to_xarray_dataset/to_rainrate expect the key to be absent
-# in that case.
-nwp_metadata = dict(nwp_metadata)
-if nwp_metadata.get("transform") is None:
-    nwp_metadata.pop("transform", None)
-
-# model_dataset's time grid must line up exactly with the radar dataset's
-# timestep grid (blending.steps.forecast selects the model data with
-# `.sel(time=...)` using the radar timestep), which is the case here since
-# both the radar and NWP data have a native 10-minute time step and index 0 of
-# the sliced nwp_precip array corresponds to date_radar.
-model_dataset = convert_input_to_xarray_dataset(
-    nwp_precip,
-    None,
-    nwp_metadata,
-    startdate=date_radar,
-    timestep=int(timestep * 60),
-)
-
+# here, so we add a dimension of size 1.
+model_dataset = model_dataset.expand_dims(ens_number=[1])
 
 ################################################################################
 # Pre-processing steps
@@ -296,21 +270,10 @@ fc_lagrangian_extrapolation_dataset = extrapolate(
     radar_dataset_to_advect.isel(time=slice(-1, None)), 18
 )
 fc_precip_var = fc_lagrangian_extrapolation_dataset.attrs["precip_var"]
-fc_lagrangian_extrapolation = fc_lagrangian_extrapolation_dataset[fc_precip_var].values
-
-# Insert an additional timestep at the start, as t0, which is the same as the current first slice.
-fc_lagrangian_extrapolation = np.insert(
-    fc_lagrangian_extrapolation, 0, fc_lagrangian_extrapolation[0:1, :, :], axis=0
-)
-fc_lagrangian_extrapolation[~np.isfinite(fc_lagrangian_extrapolation)] = radar_zerovalue
-
-# Wrap the resulting (t0 + 18 lead times) array back into a dataset (reusing
-# the precip_var attrs of radar_dataset, e.g. transform="dB") so that it can
-# be converted to mm/h for plotting below.
-fc_lagrangian_extrapolation_dataset_full = convert_output_to_xarray_dataset(
-    radar_dataset_to_advect.isel(time=slice(-1, None)),
-    list(range(0, fc_lagrangian_extrapolation.shape[0])),
-    fc_lagrangian_extrapolation,
+fc_lagrangian_extrapolation_dataset[fc_precip_var] = (
+    fc_lagrangian_extrapolation_dataset[fc_precip_var].where(
+        np.isfinite(fc_lagrangian_extrapolation_dataset[fc_precip_var]), radar_zerovalue
+    )
 )
 
 
@@ -325,9 +288,7 @@ precip_forecast_dataset = blending.steps.forecast(
     timestep=timestep,
     issuetime=date_radar,
     n_ens_members=1,
-    precip_nowcast=np.array(
-        [fc_lagrangian_extrapolation]
-    ),  # Add an extra dimension, becuase precip_nowcast has to be 4-dimensional
+    precip_nowcast=fc_lagrangian_extrapolation_dataset,
     precip_thr=precip_thr,
     kmperpixel=kmperpixel,
     noise_stddev_adj="auto",
@@ -345,7 +306,7 @@ forecast_precip_var = precip_forecast_dataset.attrs["precip_var"]
 precip_forecast = precip_forecast_dataset[forecast_precip_var].values
 
 fc_lagrangian_extrapolation_mmh_dataset = conversion.to_rainrate(
-    fc_lagrangian_extrapolation_dataset_full
+    fc_lagrangian_extrapolation_dataset
 )
 fc_lagrangian_extrapolation_mmh = fc_lagrangian_extrapolation_mmh_dataset[
     fc_lagrangian_extrapolation_mmh_dataset.attrs["precip_var"]
@@ -420,9 +381,7 @@ precip_forecast_dataset = blending.steps.forecast(
     timestep=timestep,
     issuetime=date_radar,
     n_ens_members=5,
-    precip_nowcast=np.array(
-        [fc_lagrangian_extrapolation]
-    ),  # Add an extra dimension, becuase precip_nowcast has to be 4-dimensional
+    precip_nowcast=fc_lagrangian_extrapolation_dataset,
     precip_thr=precip_thr,
     kmperpixel=kmperpixel,
     noise_stddev_adj="auto",

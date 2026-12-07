@@ -1,7 +1,7 @@
 #!/bin/env python
 """
 Plot precipitation using custom colormap
-=============
+========================================
 
 This tutorial shows how to plot data using a custom colormap with a specific
 range of precipitation values.
