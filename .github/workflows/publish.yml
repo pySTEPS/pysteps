@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ "ubuntu-latest", "macos-26", "windows-latest" ]
+        os: [ "ubuntu-latest", "windows-latest" ]
 
     runs-on: ${{ matrix.os }}
 
@@ -71,11 +71,6 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: release-wheel-ubuntu-latest
-          path: wheelhouse/
-      - name: Retrieve MacOS wheels
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: release-wheel-macos-26
           path: wheelhouse/
       - name: Retrieve Windows wheels
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
