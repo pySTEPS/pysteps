@@ -112,11 +112,12 @@ def rapsd(
     fft_method : object, optional
         The fast Fourier transform (FFT) method to apply to the input field.
         A module or object implementing the same methods as numpy.fft and
-        scipy.fftpack. If set to None, field is assumed to represent the
-        shifted discrete Fourier transform of the input field, where the
-        origin is at the center of the array
-        (see numpy.fft.fftshift or scipy.fftpack.fftshift). Defaults to
-        numpy.fft.
+        scipy.fftpack. If set to None, field is assumed to be a power
+        spectrum that has already been computed and shifted so that the
+        origin is at the center of the array, i.e. the squared absolute value
+        of the shifted discrete Fourier transform divided by the number of
+        elements (see numpy.fft.fftshift or scipy.fftpack.fftshift). Defaults
+        to numpy.fft.
     return_freq : bool, optional
         Whether to also return the Fourier frequencies. Defaults to ``False``.
     d : scalar, optional
