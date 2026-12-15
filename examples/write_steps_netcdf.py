@@ -58,7 +58,9 @@ observations = io.read_timeseries(filenames, importer, **source["importer_kwargs
 observations = conversion.to_rainrate(observations)
 observations = dimension.aggregate_fields_space(observations, 2000)
 precip_var = observations.attrs["precip_var"]
-assert observations.sizes["time"] == 3
+observation_count = observations.sizes["time"]
+if observation_count != 3:
+    raise ValueError(f"Expected 3 radar observations, received {observation_count}.")
 
 ###############################################################################
 # Generate an ensemble in model space
@@ -187,10 +189,13 @@ for name in field_names:
 # missing codes. Automatic CF decoding would hide these storage details.
 with xr.open_dataset(output_path, decode_cf=False) as stored:
     for name in field_names:
-        assert stored[name].dtype == np.dtype("int16")
-        assert stored[name].attrs["scale_factor"] == packing_step
-        assert stored[name].attrs["add_offset"] == 0.0
-        assert stored[name].attrs["_FillValue"] == fill_code
+        np.testing.assert_equal(
+            stored[name].dtype, np.dtype("int16"), err_msg=f"{name} storage dtype"
+        )
+        for attr in ("scale_factor", "add_offset", "_FillValue"):
+            np.testing.assert_equal(
+                stored[name].attrs[attr], encoding[name][attr], err_msg=f"{name}.{attr}"
+            )
         np.testing.assert_array_equal(
             stored[name] == fill_code, np.isnan(product[name])
         )
@@ -207,8 +212,16 @@ for name in (
 for axis in ("time", "observation_time"):
     bounds = linked(product[axis], "bounds")
     np.testing.assert_array_equal(restored[bounds], product[bounds])
-assert restored.observed_rainrate.dims == ("observation_time", "y", "x")
-assert restored.forecast_rainrate.dims == ("ens_number", "time", "y", "x")
+np.testing.assert_equal(
+    restored.observed_rainrate.dims,
+    ("observation_time", "y", "x"),
+    err_msg="observed_rainrate dimensions",
+)
+np.testing.assert_equal(
+    restored.forecast_rainrate.dims,
+    ("ens_number", "time", "y", "x"),
+    err_msg="forecast_rainrate dimensions",
+)
 print(restored[["observed_rainrate", "forecast_rainrate"]])
 
 ###############################################################################
