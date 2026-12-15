@@ -21,6 +21,10 @@ STANDARD_NAMES = {
     "depth": "lwe_thickness_of_precipitation_amount",
     "reflectivity": "equivalent_reflectivity_factor",
 }
+_LEGACY_STANDARD_NAMES = {
+    "instantaneous_precipitation_rate": "rate",
+    "accumulated_precipitation": "depth",
+}
 UNITS = {"rate": "mm/h", "depth": "mm", "reflectivity": "dBZ"}
 _RATE_UNITS = {
     "mm/h": 1.0,
@@ -171,6 +175,17 @@ def linked(variable, key):
     return variable.attrs.get(key, variable.encoding.get(key))
 
 
+def detection_codes(flag):
+    """Return the declared not-detected and detected codes of a binary CF flag."""
+    meanings = flag.attrs.get("flag_meanings", "").split()
+    if len(meanings) != 2 or set(meanings) != {"detected", "not_detected"}:
+        return None
+    values = np.asarray(flag.attrs.get("flag_values"))
+    if values.shape != (2,) or values[0] == values[1]:
+        raise ValueError("Detection flags require two distinct flag_values")
+    return values[meanings.index("not_detected")], values[meanings.index("detected")]
+
+
 def clear_packing(variable):
     """
     Remove source packing metadata in place after changing values.
@@ -259,6 +274,13 @@ def temporal_method(dataset, variable, time=None):
         raise ValueError("Multiple temporal operations are not supported")
     method = methods[0] if methods else ("sum" if quantity == "depth" else "point")
     allowed = {"rate": {"point", "mean"}, "depth": {"sum"}, "reflectivity": {"point"}}
+    if (
+        quantity == "reflectivity"
+        and method == "mean"
+        and dataset[variable].attrs.get("pysteps_zr_mean_assumption")
+        == "Z-R applied to mean rate"
+    ):
+        return method
     if method not in allowed[quantity]:
         raise ValueError(f"Unsupported temporal method {method!r} for {quantity}")
     return method
@@ -789,13 +811,16 @@ def physical_variables(dataset, *, legacy=False):
         standard = variable.attrs.get("standard_name")
         if standard in (*STANDARD_NAMES.values(), "precipitation_flux") or (
             legacy
-            and name
-            in (
-                "precip_intensity",
-                "precip_mean_rate",
-                "precip_accum",
-                "precip_cumulative",
-                "reflectivity",
+            and (
+                standard in _LEGACY_STANDARD_NAMES
+                or name
+                in (
+                    "precip_intensity",
+                    "precip_mean_rate",
+                    "precip_accum",
+                    "precip_cumulative",
+                    "reflectivity",
+                )
             )
         ):
             candidates.append(name)
@@ -877,7 +902,13 @@ def replace_time_series(
     related = related or {}
     dependencies = set((linked(dataset[variable], "ancillary_variables") or "").split())
     dependencies.update({"quality", "velocity_x", "velocity_y", "velocity_quality"})
-    drops = {variable, *dependencies}
+    # Aggregation keeps static ancillary fields on the original spatial grid,
+    # including their coordinate status, CF links and storage encoding.
+    drops = {variable} | {
+        name
+        for name in dependencies
+        if name in dataset and (not keep_other or time in dataset[name].dims)
+    }
     base = dataset.drop_vars([name for name in drops if name in dataset])
     other = [
         name
@@ -995,7 +1026,7 @@ def cumulative_to_intervals(dataset, variable=None):
     return dataset
 
 
-def normalize_units(dataset, variable):
+def normalize_units(dataset, variable, *, legacy=False):
     """
     Normalize physical values and metadata to pySTEPS units.
 
@@ -1005,6 +1036,8 @@ def normalize_units(dataset, variable):
         Dataset containing decoded physical fields and their CF metadata.
     variable : str
         Name of the physical variable in the dataset.
+    legacy : bool, optional
+        Translate documented legacy standard names before checking their units.
 
     Returns
     -------
@@ -1027,6 +1060,11 @@ def normalize_units(dataset, variable):
     attrs = dataset[variable].attrs.copy()
     quantity, normalized_unit, scale = unit_spec(attrs.get("units"))
     standard = attrs.get("standard_name")
+    if legacy and standard in _LEGACY_STANDARD_NAMES:
+        if quantity != _LEGACY_STANDARD_NAMES[standard]:
+            raise ValueError("Legacy standard name conflicts with its units")
+        attrs["pysteps_source_standard_name"] = standard
+        standard = attrs["standard_name"] = STANDARD_NAMES[quantity]
     mass_flux = " ".join(attrs["units"].strip().split()) in _MASS_FLUX_UNITS
     expected_standard = "precipitation_flux" if mass_flux else STANDARD_NAMES[quantity]
     if standard is not None and standard != expected_standard:
@@ -1261,18 +1299,7 @@ def normalize_dataset(
         original = dataset_crs(dataset, active, legacy=legacy)
         if not other_crs.equals(original, ignore_axis_order=True):
             raise ValueError("Multiple horizontal CRS definitions are not supported")
-        old_standard = dataset[name].attrs.get("standard_name")
-        old_names = {
-            "instantaneous_precipitation_rate": "rate",
-            "accumulated_precipitation": "depth",
-        }
-        if legacy and old_standard in old_names:
-            quantity = unit_spec(dataset[name].attrs["units"])[0]
-            if quantity != old_names[old_standard]:
-                raise ValueError("Legacy standard name conflicts with its units")
-            dataset[name].attrs["pysteps_source_standard_name"] = old_standard
-            dataset[name].attrs["standard_name"] = STANDARD_NAMES[quantity]
-        dataset = normalize_units(dataset, name)
+        dataset = normalize_units(dataset, name, legacy=legacy)
         quantity = unit_spec(dataset[name].attrs["units"])[0]
         axis = temporal_axis(dataset, name)
         allowed_dimensions = {axis, "x", "y"}

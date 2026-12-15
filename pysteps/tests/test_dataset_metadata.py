@@ -772,3 +772,161 @@ def test_legacy_exporter_does_not_relabel_unscaled_values(unit, tmp_path):
             {"unit": unit},
         )
     assert not (tmp_path / "unscaled.nc").exists()
+
+
+def test_missing_dbz_with_not_detected_flag_remains_missing():
+    ds = case("reflectivity")
+    ds.detection_status.values[0, 1, 2] = 0
+    assert np.isnan(to_rainrate(ds).precip_intensity[0, 1, 2])
+
+
+def test_detected_trace_and_dry_floor_survive_packed_dbz(tmp_path):
+    from pysteps import io
+
+    ds = case("instantaneous_rate")
+    ds.precip_intensity.attrs["threshold"] = 0.1
+    ds.precip_intensity.values[0, 0, 1] = 0.1 * 10 ** (-5 / 16)
+    dbz = to_reflectivity(ds)
+    path = io.export_netcdf_cf(
+        dbz,
+        tmp_path / "dbz.nc",
+        encoding={"reflectivity": {"dtype": "int16", "scale_factor": 0.1}},
+    )
+    restored = io.import_netcdf_cf(path)
+    assert restored.reflectivity[0, 0, 0] == restored.reflectivity[0, 0, 1]
+    rates = to_rainrate(restored).precip_intensity
+    assert rates[0, 0, 0] == 0
+    assert rates[0, 0, 1] > 0
+    np.testing.assert_array_equal(rates.isnull(), ds.precip_intensity.isnull())
+
+
+def test_point_integration_protects_shared_interval_support():
+    ds = case("mean_rate")
+    ds["point"] = ds.precip_mean_rate.copy()
+    ds.point.attrs.update(cell_methods="time: point")
+    ds.point.attrs.pop("accutime")
+    ds.attrs["precip_var"] = "point"
+    with pytest.raises(ValueError, match="shared"):
+        to_raindepth(ds, integration="constant", duration_seconds=450)
+    result = to_raindepth(ds, integration="constant", duration_seconds=600)
+    xr.testing.assert_identical(result.time_bnds, ds.time_bnds)
+    xr.testing.assert_identical(result.precip_mean_rate, ds.precip_mean_rate)
+
+
+@pytest.mark.parametrize(
+    "source,identity,convert",
+    [
+        ("interval_depth", "accumulated_precipitation", to_rainrate),
+        ("instantaneous_rate", "instantaneous_precipitation_rate", to_reflectivity),
+    ],
+)
+def test_legacy_conversion_translates_source_identity(source, identity, convert):
+    ds = case(source)
+    ds[ds.attrs["precip_var"]].attrs.update(standard_name=identity, threshold=0.1)
+    with pytest.raises(ValueError, match="standard_name"):
+        convert(ds)
+    ds = ds.rename_vars({ds.attrs.pop("precip_var"): "observation"})
+    result = convert(ds, legacy=True)
+    assert (
+        result[result.attrs["precip_var"]].attrs["pysteps_source_standard_name"]
+        == identity
+    )
+
+
+@pytest.mark.parametrize(
+    "source,convert",
+    [("interval_depth", to_reflectivity), ("reflectivity", to_raindepth)],
+)
+def test_intermediate_rate_preserves_occupied_result_name(source, convert):
+    ds = case(source)
+    if source == "interval_depth":
+        ds = to_raindepth(case("mean_rate"))
+    ds["precip_intensity"] = case("instantaneous_rate").precip_intensity.rename(
+        {"time": "observation_time"}
+    )
+    ds[ds.attrs["precip_var"]].attrs["threshold"] = 0.1
+    options = (
+        {"integration": "constant", "duration_seconds": 450}
+        if convert is to_raindepth
+        else {}
+    )
+    result = convert(ds, name="converted", legacy=True, **options)
+    xr.testing.assert_identical(result.precip_intensity, ds.precip_intensity)
+    assert result.attrs["precip_var"] == "converted"
+
+
+def test_tagged_mean_zr_proxy_preserves_interval_through_consumers():
+    ds = case("mean_rate")
+    ds.precip_mean_rate.attrs["threshold"] = 0.1
+    proxy = to_reflectivity(ds, legacy=True)
+    normalize_dataset(proxy)
+    rates = to_rainrate(proxy, legacy=True)
+    np.testing.assert_allclose(rates.precip_intensity, ds.precip_mean_rate)
+    assert rates.precip_intensity.attrs["cell_methods"] == "time: mean"
+    np.testing.assert_array_equal(rates.time_bnds, ds.time_bnds)
+    forecast = convert_output_to_xarray_dataset(proxy, 1, proxy.reflectivity.values[:1])
+    assert forecast.reflectivity.attrs["cell_methods"] == "time: mean"
+    assert np.diff(forecast.time_bnds.values)[0, 0] == np.timedelta64(600, "s")
+    del proxy.reflectivity.attrs["pysteps_zr_mean_assumption"]
+    with pytest.raises(ValueError, match="Unsupported temporal method"):
+        normalize_dataset(proxy)
+
+
+def test_aggregate_reversed_detection_codes():
+    ds = case("interval_depth")
+    flag = xr.ones_like(ds.precip_accum)
+    flag.values[1, :, 1] = 0
+    flag.values[:2, :, 2] = np.nan
+    flag.attrs = {"flag_values": [1, 0], "flag_meanings": "not_detected detected"}
+    ds["flag"] = flag
+    ds.precip_accum.attrs["ancillary_variables"] = "flag"
+    result = aggregate_fields_time(ds, 15)
+    np.testing.assert_equal(result.flag.values[0, 0], [1, 0, np.nan])
+
+
+def test_aggregation_reduces_linked_quality_once_and_retains_static_dependencies():
+    ds = case("interval_depth")
+    ds["quality"] = xr.ones_like(ds.precip_accum)
+    ds.quality.values[1] = 0.4
+    ds["parameter"] = ds.quality.isel(time=0, drop=True)
+    ds.precip_accum.attrs["ancillary_variables"] = "quality parameter"
+    result = aggregate_fields_time(ds, 15)
+    np.testing.assert_allclose(result.quality.isel(time=0), 0.4)
+    xr.testing.assert_identical(result.parameter, ds.parameter)
+    assert result.precip_accum.attrs["ancillary_variables"] == "quality parameter"
+
+
+def test_static_ancillary_retains_coordinate_status_and_encoding():
+    ds = case("interval_depth")
+    parameter = ds.precip_accum.isel(time=0, drop=True)
+    ds = ds.assign_coords(parameter=parameter)
+    ds.parameter.encoding["dtype"] = "float32"
+    ds.precip_accum.attrs["ancillary_variables"] = "parameter"
+    result = aggregate_fields_time(ds, 15)
+    assert "parameter" in result.coords
+    xr.testing.assert_identical(result.parameter, ds.parameter)
+    assert result.parameter.encoding == ds.parameter.encoding
+    assert result.precip_accum.attrs["ancillary_variables"] == "parameter"
+
+
+def test_forecast_mask_is_independent_of_finite_fill_observation(tmp_path):
+    from pysteps import io
+
+    path = io.export_netcdf_cf(case("instantaneous_rate"), tmp_path / "input.nc")
+    view = io.import_netcdf_pysteps(path, fillna=0, onerror="raise")
+    output = np.ma.array(np.ones((1, 2, 3), dtype=np.int16), mask=False)
+    output.mask[0, 0, 1] = True
+    result = convert_output_to_xarray_dataset(view, 1, output)
+    assert "pysteps_validity_mask" not in result.precip_intensity.attrs
+    assert "pysteps_fillna_value" not in result.precip_intensity.attrs
+    out = io.export_netcdf_cf(result, tmp_path / "out.nc")
+    np.testing.assert_array_equal(
+        io.import_netcdf_cf(out).precip_intensity.isnull(), output.mask
+    )
+
+
+def test_forecast_mask_survives_ensemble_labelling():
+    output = np.ma.array(np.zeros((2, 1, 2, 3), dtype=np.int16), mask=False)
+    output.mask[1, 0, 1, 0] = True
+    result = convert_output_to_xarray_dataset(case("instantaneous_rate"), 1, output)
+    np.testing.assert_array_equal(result.precip_intensity.isnull(), output.mask)

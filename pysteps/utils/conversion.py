@@ -23,9 +23,11 @@ import xarray as xr
 from pysteps.dataset_metadata import (
     cadence_seconds,
     clear_packing,
+    detection_codes,
     interval_durations,
     linked,
     normalize_units,
+    physical_variables,
     select_variable,
     set_time_metadata,
     temporal_axis,
@@ -38,10 +40,12 @@ from pysteps.dataset_metadata import (
 from . import transformation
 
 
-def _prepare(dataset):
+def _prepare(dataset, legacy):
     """Copy the dataset, invert statistical transforms, and validate physical units."""
     dataset = dataset.copy(deep=True)
-    variable = dataset.attrs.get("precip_var") or select_variable(dataset)
+    variable = dataset.attrs.get("precip_var") or select_variable(
+        dataset, legacy=legacy
+    )
     dataset.attrs["precip_var"] = variable
     quantity = unit_spec(dataset[variable].attrs.get("units"))[0]
     marker = dataset[variable].attrs.get("transform")
@@ -57,7 +61,7 @@ def _prepare(dataset):
             raise ValueError(f"Unknown transformation {marker!r}")
         dataset = inverse(dataset, inverse=True)
     dataset[variable].attrs.pop("transform", None)
-    dataset = normalize_units(dataset, variable)
+    dataset = normalize_units(dataset, variable, legacy=legacy)
     try:
         time = temporal_axis(dataset, variable)
     except ValueError:
@@ -146,6 +150,49 @@ def _scale_metadata(dataset, variable, function, unit):
     return dataset
 
 
+def _detection_flag(dataset, variable):
+    """Find the linked binary CF flag and its declared code meanings."""
+    result = None
+    for name in (linked(dataset[variable], "ancillary_variables") or "").split():
+        if name in dataset:
+            codes = detection_codes(dataset[name])
+            if codes is not None:
+                if result is not None:
+                    raise ValueError(
+                        "Multiple detection flags for one precipitation field"
+                    )
+                result = dataset[name], codes
+    return result
+
+
+def _record_detection(dataset, variable):
+    """Link a packing-independent dry/detected classification of physical rain."""
+    rain = dataset[variable]
+    detection = _detection_flag(dataset, variable)
+    if detection is not None:
+        flag, (dry, detected) = detection
+        if bool(((rain > 0) & (flag != detected) | (rain == 0) & (flag != dry)).any()):
+            raise ValueError("Rain values conflict with the linked detection flag")
+        return
+    name = variable + "_detection_status"
+    while name in dataset:
+        name += "_flag"
+    status = (rain > 0).astype("float32").where(rain.notnull())
+    dataset[name] = (
+        rain.dims,
+        status.data,
+        {
+            "long_name": "precipitation detection status",
+            "units": "1",
+            "flag_values": np.array([0, 1], dtype="int8"),
+            "flag_meanings": "not_detected detected",
+        },
+    )
+    dataset[variable].attrs["ancillary_variables"] = " ".join(
+        filter(None, [linked(rain, "ancillary_variables"), name])
+    )
+
+
 def _finish(dataset, variable, values, unit, method=None, name=None):
     """Install converted values and refresh quantity, packing, and time metadata."""
     default, metadata = variable_metadata(unit, method)
@@ -222,7 +269,7 @@ def to_rainrate(dataset, zr_a=None, zr_b=None, *, legacy=False, name=None):
     detection flags and floors as dry values and record the source of Z-R
     coefficients. Unprocessed physical fields remain in the result.
     """
-    dataset, variable, quantity = _prepare(dataset)
+    dataset, variable, quantity = _prepare(dataset, legacy)
     values = dataset[variable]
     method = temporal_method(dataset, variable)
     if quantity == "depth":
@@ -239,23 +286,23 @@ def to_rainrate(dataset, zr_a=None, zr_b=None, *, legacy=False, name=None):
         floor = attrs.get(
             "pysteps_no_detection_value", attrs.get("zerovalue") if not legacy else None
         )
-        if floor is not None:
+        detection = _detection_flag(dataset, variable)
+        if detection is not None:
+            flag, (dry, detected) = detection
+            values = xr.where(
+                (flag == dry) & dataset[variable].notnull(),
+                0,
+                values.where(flag == detected),
+            )
+            values = values.transpose(*dataset[variable].dims)
+        elif floor is not None:
             values = values.where(dataset[variable] != floor, 0)
-        for auxiliary in (
-            linked(dataset[variable], "ancillary_variables") or ""
-        ).split():
-            if auxiliary in dataset and dataset[auxiliary].attrs.get(
-                "flag_meanings", ""
-            ).split() == ["not_detected", "detected"]:
-                codes = dataset[auxiliary].attrs.get("flag_values")
-                if codes is not None and len(codes) == 2:
-                    values = values.where(dataset[auxiliary] != codes[0], 0)
         if "threshold" in attrs:
             attrs["threshold"] = float(convert(attrs["threshold"]))
         if "zerovalue" in attrs or floor is not None:
             attrs["zerovalue"] = 0.0
         attrs.pop("pysteps_no_detection_value", None)
-        method = "point"
+        attrs.pop("pysteps_zr_mean_assumption", None)
     return _finish(dataset, variable, values, "mm/h", method, name)
 
 
@@ -311,11 +358,11 @@ def to_raindepth(
     minutes may supply missing durations. Point-rate integration ends at each valid
     time.
     """
-    dataset, variable, quantity = _prepare(dataset)
+    dataset, variable, quantity = _prepare(dataset, legacy)
     if quantity == "depth":
         return _finish(dataset, variable, dataset[variable], "mm", "sum", name)
     if quantity == "reflectivity":
-        dataset = to_rainrate(dataset, zr_a, zr_b, legacy=legacy)
+        dataset = to_rainrate(dataset, zr_a, zr_b, legacy=legacy, name=variable)
         variable = dataset.attrs["precip_var"]
     method = temporal_method(dataset, variable)
     if method == "point":
@@ -350,6 +397,16 @@ def to_raindepth(
             bounds = np.column_stack(
                 [ends - np.timedelta64(int(round(duration * 1e6)), "us"), ends]
             )
+            existing = linked(dataset[time], "bounds")
+            if any(
+                other != variable and time in dataset[other].dims
+                for other in physical_variables(dataset, legacy=legacy)
+            ) and (
+                not existing or not np.array_equal(dataset[existing].values, bounds)
+            ):
+                raise ValueError(
+                    "Integration would change shared time bounds; use a separate time axis"
+                )
             dataset[variable].attrs.pop("accutime", None)
             dataset = set_time_metadata(dataset, variable, bounds)
     else:
@@ -403,11 +460,18 @@ def to_reflectivity(dataset, zr_a=None, zr_b=None, *, legacy=False, name=None):
     Converting interval mean rain to dBZ requires legacy=True to permit the
     historical approximation; it does not recover instantaneous reflectivity.
     """
-    dataset, variable, quantity = _prepare(dataset)
+    dataset, variable, quantity = _prepare(dataset, legacy)
     if quantity == "reflectivity":
-        return _finish(dataset, variable, dataset[variable], "dBZ", "point", name)
+        return _finish(
+            dataset,
+            variable,
+            dataset[variable],
+            "dBZ",
+            temporal_method(dataset, variable),
+            name,
+        )
     if quantity == "depth":
-        dataset = to_rainrate(dataset, zr_a, zr_b, legacy=legacy)
+        dataset = to_rainrate(dataset, zr_a, zr_b, legacy=legacy, name=variable)
         variable = dataset.attrs["precip_var"]
     method = temporal_method(dataset, variable)
     if method == "mean" and not legacy:
@@ -432,19 +496,13 @@ def to_reflectivity(dataset, zr_a=None, zr_b=None, *, legacy=False, name=None):
             "Dry zero requires an explicit positive threshold/no-detection policy for finite dBZ"
         )
     values = convert(dataset[variable].where(dataset[variable] > 0))
+    _record_detection(dataset, variable)
     if floor is not None:
         values = values.where(dataset[variable] != 0, floor)
     # Interval-mean pseudo-reflectivity is available only through the explicit
     # compatibility path; retaining its interval prevents an instantaneous label.
-    result = _finish(dataset, variable, values, "dBZ", None, name)
     if method == "mean":
-        time = (
-            temporal_axis(result, result.attrs["precip_var"])
-            if "time" in result
-            else "time"
-        )
-        result[result.attrs["precip_var"]].attrs["cell_methods"] = f"{time}: mean"
-        result[result.attrs["precip_var"]].attrs["pysteps_zr_mean_assumption"] = (
+        dataset[variable].attrs["pysteps_zr_mean_assumption"] = (
             "Z-R applied to mean rate"
         )
-    return result
+    return _finish(dataset, variable, values, "dBZ", method, name)

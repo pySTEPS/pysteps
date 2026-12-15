@@ -475,7 +475,7 @@ def convert_output_to_xarray_dataset(
         raise ValueError(
             "Forecast lead times must be nonnegative and strictly increasing"
         )
-    output = np.asarray(output)
+    output = np.asanyarray(output)
     if output.ndim not in (3, 4) or output.shape[-3:] != (
         len(leads),
         dataset.sizes["y"],
@@ -559,7 +559,8 @@ def convert_output_to_xarray_dataset(
     data = xr.DataArray(output, dims=dims)
     result = replace_time_series(base, variable, data, times, bounds, keep_other=False)
     result[variable].attrs = {**attrs, **result[variable].attrs}
-    result[variable].attrs.pop("ancillary_variables", None)
+    for key in ("ancillary_variables", "pysteps_validity_mask", "pysteps_fillna_value"):
+        result[variable].attrs.pop(key, None)
     result = set_time_metadata(result, variable, bounds, method)
     if len(times) == 1:
         result.time.attrs["stepsize"] = float(timestep_seconds)

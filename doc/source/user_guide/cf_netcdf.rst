@@ -109,9 +109,16 @@ Z-R relationship or infer a no-detection floor. Use explicit conversion
 parameters when converting reflectivity to rainfall. Invert optional modelling
 transforms, such as dBR, before exporting physical fields.
 
+When converting rain to dBZ with a finite dry floor, pySTEPS records detected
+and dry cells in a linked flag before packing. The inverse conversion uses
+that flag when present. A missing reflectivity observation stays missing even
+if the flag says dry.
+
 Converting interval mean rain back to dBZ cannot recover instantaneous
 reflectivity. ``to_reflectivity(..., legacy=True)`` permits the historical
-approximation when an existing workflow explicitly needs that proxy.
+approximation when an existing workflow explicitly needs that proxy. The proxy
+carries its interval bounds through forecast labelling and conversion back to
+mean rain rate.
 
 Dataset requirements
 --------------------

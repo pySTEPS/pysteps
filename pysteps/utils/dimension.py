@@ -23,6 +23,7 @@ import xarray as xr
 from pysteps.dataset_metadata import (
     cadence_seconds,
     cumulative_to_intervals,
+    detection_codes,
     linked,
     normalize_units,
     replace_time_series,
@@ -146,18 +147,19 @@ def aggregate_fields_time(
     outputs, coverage = [], []
     related_outputs = {}
     links = (linked(dataset[variable], "ancillary_variables") or "").split()
-    for auxiliary in links:
-        if auxiliary in dataset and "time" in dataset[auxiliary].dims:
-            meanings = dataset[auxiliary].attrs.get("flag_meanings", "").split()
-            if meanings != ["not_detected", "detected"]:
-                raise ValueError(
-                    f"No temporal aggregation policy for ancillary {auxiliary!r}"
-                )
+    builtin = ("quality", "velocity_x", "velocity_y", "velocity_quality")
+    dependencies = dict.fromkeys([*links, *builtin])
     related_names = [
-        name
-        for name in [*links, "quality", "velocity_x", "velocity_y"]
-        if name in dataset and "time" in dataset[name].dims
+        n for n in dependencies if n in dataset and "time" in dataset[n].dims
     ]
+    flags = {}
+    for name in related_names:
+        if name not in builtin:
+            flags[name] = detection_codes(dataset[name])
+            if flags[name] is None:
+                raise ValueError(
+                    f"No temporal aggregation policy for ancillary {name!r}"
+                )
     all_bounds = (
         np.asarray(time_bounds(dataset, variable))
         if method != "point"
@@ -188,12 +190,19 @@ def aggregate_fields_time(
         coverage.append(valid_duration / target)
         for name in related_names:
             auxiliary = dataset[name].isel(time=slice(begin, end))
-            if name.startswith("velocity_"):
+            if name in ("velocity_x", "velocity_y"):
                 reduced = auxiliary.sum("time", skipna=False)
-            elif name == "quality":
+            elif name in ("quality", "velocity_quality"):
                 reduced = auxiliary.min("time", skipna=ignore_nan)
             else:
-                reduced = auxiliary.max("time", skipna=ignore_nan)
+                dry, detected = flags[name]
+                valid_flag = (auxiliary == dry) | (auxiliary == detected)
+                supported = (
+                    valid_flag.any("time") if ignore_nan else valid_flag.all("time")
+                )
+                reduced = xr.where(
+                    (auxiliary == detected).any("time"), detected, dry
+                ).where(supported)
             related_outputs.setdefault(name, []).append(reduced)
     result_bounds = np.array(
         [[all_bounds[a, 0], all_bounds[b - 1, 1]] for a, b in groups]

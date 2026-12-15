@@ -909,4 +909,9 @@ def test_to_reflectivity(dataset, expected):
         expected.reflectivity.attrs["zerovalue"] = dataset.reflectivity.attrs[
             "zerovalue"
         ]
+    else:
+        # Each legacy fixture contains one detected sample.
+        flag = dataset.attrs["precip_var"] + "_detection_status"
+        assert flag in actual.reflectivity.attrs["ancillary_variables"].split()
+        expected[flag] = xr.ones_like(expected.reflectivity, dtype="float32")
     assert_dataset_equivalent(actual, expected)
