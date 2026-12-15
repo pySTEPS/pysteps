@@ -246,9 +246,11 @@ Use a new output directory for another run, since existing files are protected.
 Compatibility and release notes
 --------------------------------
 
-* The new ``netcdf_cf`` registry entry exposes a dataset-first bulk API. The
-  existing ``netcdf`` initializer/write/close callback API remains available
-  for nowcasting and uses the same output schema.
+* Call ``pysteps.io.export_netcdf_cf(dataset, filename)`` to write a complete
+  dataset. For forecast callbacks, ``io.get_method("netcdf", "exporter")``
+  returns the initializer. Each incremental write appends one timestep or
+  ensemble member. Closing the exporter publishes the records received.
+  ``io.get_method("netcdf_cf", "importer")`` returns the dataset-first reader.
 * ``import_netcdf_pysteps`` delegates to the shared reader with legacy support.
   The requested dtype and fill value apply to the selected precipitation field.
   With ``onerror="warn"``, an import failure issues a warning and returns

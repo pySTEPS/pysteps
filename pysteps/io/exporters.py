@@ -39,9 +39,9 @@ following table:
 | timestep      | int               | length of the forecast time step        |
 |               |                   | (minutes)                               |
 +---------------+-------------------+-----------------------------------------+
-| n_timesteps   | int               | number of time steps in the forecast    |
-|               |                   | this argument is ignored if             |
-|               |                   | incremental is set to 'timestep'.       |
+| n_timesteps   | int or list       | number of time steps in the forecast    |
+|               |                   | in timestep mode a numeric count is     |
+|               |                   | ignored; NetCDF also takes a lead list. |
 +---------------+-------------------+-----------------------------------------+
 | shape         | tuple             | two-element tuple defining the shape    |
 |               |                   | (height,width) of the forecast grids    |
@@ -277,8 +277,7 @@ def initialize_forecast_exporter_kineros(
         :py:mod:`pysteps.io.importers`.
 
     n_ens_members: int
-        Declared number of ensemble members, including member write mode.
-        Closing an incomplete forecast raises an error.
+        Number of ensemble members in the forecast.
 
     incremental: {None}, optional
         Currently not implemented for this method.
@@ -389,9 +388,10 @@ def initialize_forecast_exporter_netcdf(
     timestep: int
         Time step of the forecast (minutes).
     n_timesteps: int or list of integers
-      Number of time steps to forecast or a list of time steps for which the
-      forecasts are computed (relative to the input time step). The elements of
-      the list are required to be in ascending order.
+        Number of time steps or an increasing list of positive forecast leads
+        in multiples of timestep. In timestep mode each callback appends one
+        record. A scalar count is ignored and leads advance by one timestep.
+        A list supplies one lead per callback in order.
     shape: tuple of int
         Two-element tuple defining the shape (height,width) of the forecast
         grids.
@@ -400,8 +400,8 @@ def initialize_forecast_exporter_netcdf(
         unit attributes (projection and variable units) described in the
         documentation of :py:mod:`pysteps.io.importers`.
     n_ens_members: int
-        Declared number of ensemble members, including member write mode.
-        Closing an incomplete forecast raises an error.
+        Ensemble size for bulk or timestep writes. In member mode each
+        callback appends one member and this count is ignored.
     datatype: np.dtype, optional
         The datatype of the output values. Defaults to np.float32.
     incremental: {None,'timestep','member'}, optional
@@ -445,8 +445,9 @@ def initialize_forecast_exporter_netcdf(
         Any comments about the data or storage protocol that should be
         included in the netCDF file. Defaults to " ".
     ensemble_ids: array_like, optional
-        Member labels matching n_ens_members. Default to integers from 1 to
-        n_ens_members.
+        Member labels in write order. Defaults to consecutive integers
+        starting at 1. In member mode each callback consumes one label.
+        In other modes supply one label for each declared member.
     include_latlon: bool, optional
         Include geographic coordinates derived from the projected grid.
         Default is False.
@@ -468,8 +469,10 @@ def initialize_forecast_exporter_netcdf(
     exporter: dict
         Exporter state for
         :py:func:`pysteps.io.exporters.export_forecast_dataset`. Call
-        :py:func:`pysteps.io.exporters.close_forecast_files` after writing all
-        declared batches to publish the completed file.
+        :py:func:`pysteps.io.exporters.close_forecast_files` after the final
+        batch to publish the completed file. Incremental files contain the
+        records supplied, including when only a prefix of a lead or label
+        list has been written.
     """
 
     return _legacy_forecast_writer(

@@ -525,10 +525,84 @@ def test_incremental_failures_close_and_remove_unpublished_files(failure, tmp_pa
     assert not list(tmp_path.iterdir())
 
 
-def test_registry_exposes_new_apis():
-    """Verify registry exposes new apis."""
+@pytest.mark.parametrize("mode", ["member", "timestep"])
+@pytest.mark.parametrize("count", [1, 4])
+def test_callback_axis_grows_with_writes(mode, count, tmp_path):
+    initialize = io.get_method("netcdf", "exporter")
+    metadata = dict(
+        projection="EPSG:2193",
+        x1=1600000,
+        x2=1603000,
+        y1=5900000,
+        y2=5902000,
+        cartesian_unit="m",
+        yorigin="upper",
+        unit="mm",
+        accutime=10,
+    )
+    writer = initialize(
+        tmp_path,
+        "stream",
+        datetime(2023, 1, 1),
+        7.5,
+        1 if mode == "member" else 2,
+        (2, 3),
+        metadata,
+        incremental=mode,
+        chunksizes=(4, 1, 2, 3) if mode == "member" else (4, 2, 3),
+    )
+    assert writer["fill_value"] is None
+    assert writer["datatype"] == np.float32
+    if mode == "member":
+        assert writer["num_ens_members"] is None
+        assert writer["var_ens_num"].name == "ens_number"
+    else:
+        assert writer["num_timesteps"] is None
+    axis = "ens_number" if mode == "member" else "time"
+    shape = (1, 2, 3) if mode == "member" else (2, 3)
+    for i in range(count):
+        io.export_forecast_dataset(np.full(shape, i + 1.0), writer)
+    io.close_forecast_files(writer)
+    with netCDF4.Dataset(tmp_path / "stream.nc") as raw:
+        assert raw.dimensions[axis].isunlimited()
+        assert len(raw.dimensions[axis]) == count
+    actual = io.import_netcdf_cf(tmp_path / "stream.nc")
+    values = actual[actual.attrs["precip_var"]]
+    for i in range(count):
+        np.testing.assert_array_equal(values.isel({axis: i}), i + 1)
+    expected_times = EPOCH + np.arange(1, actual.sizes["time"] + 1) * np.timedelta64(
+        450, "s"
+    )
+    np.testing.assert_array_equal(actual.time, expected_times)
+    np.testing.assert_array_equal(
+        actual.time_bnds[:, 0], expected_times - np.timedelta64(600, "s")
+    )
+    np.testing.assert_array_equal(actual.time_bnds[:, 1], expected_times)
+    if mode == "member":
+        np.testing.assert_array_equal(actual.ens_number, np.arange(1, count + 1))
+
+
+@pytest.mark.parametrize("mode", ["member", "timestep"])
+def test_incremental_close_publishes_written_schedule_prefix(mode, tmp_path):
+    writer = legacy(tmp_path, mode, unit="mm")
+    shape = (3, 2, 3) if mode == "member" else (2, 2, 3)
+    io.export_forecast_dataset(np.ones(shape), writer)
+    io.close_forecast_files(writer)
+    actual = io.import_netcdf_cf(tmp_path / "legacy.nc")
+    times = [450, 900, 1800] if mode == "member" else [450]
+    members = [0] if mode == "member" else [0, 7]
+    np.testing.assert_array_equal(actual.ens_number, members)
+    np.testing.assert_array_equal(
+        actual.time, EPOCH + np.array(times, dtype="timedelta64[s]")
+    )
+    np.testing.assert_array_equal(actual.time_bnds[:, 1], actual.time)
+
+
+def test_registry_exposes_forecast_initializer_and_cf_importer():
     assert io.get_method("netcdf_cf", "importer") is io.import_netcdf_cf
-    assert io.get_method("netcdf_cf", "exporter") is io.export_netcdf_cf
+    assert io.get_method("netcdf", "exporter") is io.initialize_forecast_exporter_netcdf
+    with pytest.raises(ValueError, match="Unknown exporter method"):
+        io.get_method("netcdf_cf", "exporter")
 
 
 def test_auxiliary_flags_preserve_missing_codes_with_classic_storage(tmp_path):

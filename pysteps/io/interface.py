@@ -36,7 +36,6 @@ _importer_methods = dict(
 )
 
 _exporter_methods = dict(
-    netcdf_cf=exporters.export_netcdf_cf,
     geotiff=exporters.initialize_forecast_exporter_geotiff,
     kineros=exporters.initialize_forecast_exporter_kineros,
     netcdf=exporters.initialize_forecast_exporter_netcdf,
@@ -197,8 +196,6 @@ def get_method(name, method_type):
         |             | A separate file is produced for each ensemble member. |
         +-------------+-------------------------------------------------------+
         | netcdf      | CF-1.8 forecast initializer for array callbacks.     |
-        +-------------+-------------------------------------------------------+
-        | netcdf_cf   | Dataset-first CF-1.8 bulk writer.                    |
         +-------------+-------------------------------------------------------+
 
     method_type: {'importer', 'exporter'}

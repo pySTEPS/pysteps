@@ -831,7 +831,7 @@ def _prepare(dataset, variables=None, include_latlon=False, validate_values=True
     return dataset
 
 
-def _encoding(dataset, encoding=None, *, legacy=False):
+def _encoding(dataset, encoding=None, *, legacy=False, unlimited_dim=None):
     """Validate storage options and build explicit per-variable encodings."""
     encoding = encoding or {}
     if set(encoding) - set(dataset.variables):
@@ -1030,14 +1030,14 @@ def _encoding(dataset, encoding=None, *, legacy=False):
                 or any(
                     not isinstance(size, (int, np.integer))
                     or size <= 0
-                    or size > length
-                    for size, length in zip(chunks, var.shape)
+                    or (dim != unlimited_dim and size > var.sizes[dim])
+                    for size, dim in zip(chunks, var.dims)
                 )
             ):
                 raise ValueError(
                     f"Invalid chunksizes for {name!r}: {chunks!r}; "
                     f"dims={var.dims}, shape={var.shape}. Supply one positive "
-                    "integer per dimension, no larger than its dimension length."
+                    "integer per dimension, no larger than its fixed dimension length."
                 )
         for key, default in (("scale_factor", 1.0), ("add_offset", 0.0)):
             value = options.get(key, default)
@@ -1310,19 +1310,26 @@ class _CFWriter:
 
     The legacy forecast-export API can deliver one timestep or one ensemble
     member per callback instead of a complete xarray Dataset. The writer
-    therefore creates the complete schema and fixed coordinates first, then
-    fills one region of each physical variable per callback. The bulk API uses
+    creates the schema first and appends the corresponding coordinates and
+    physical values together on the unlimited callback dimension. The bulk API uses
     the same path so packing, validation, and failure behaviour do not diverge.
     xarray.to_netcdf supports Dask computation but does not expose successive
     callback-driven writes into regions of an existing NetCDF variable.
 
     Partial output exists only under a hidden temporary name. ``finish``
-    publishes it after every expected batch has arrived; any failed or
-    incomplete write calls ``abort`` and removes the temporary file.
+    publishes the batches received by close. A failed write calls ``abort``
+    and removes the temporary file.
     """
 
     def __init__(
-        self, dataset, filename, encoding, *, overwrite=False, incremental=None
+        self,
+        dataset,
+        filename,
+        encoding,
+        *,
+        overwrite=False,
+        incremental=None,
+        record_step=None,
     ):
         """Validate auxiliary values and initialize the temporary NetCDF schema."""
         self.dataset, self.encoding = dataset, encoding
@@ -1331,12 +1338,13 @@ class _CFWriter:
         self.physical = physical_variables(dataset)
         self.count, self.closed = 0, False
         self._code_ranges = {}
-        # Bulk export has one complete batch. Incremental export receives one
-        # batch for each position on the selected callback axis.
-        self.expected = (
-            1
-            if incremental is None
-            else dataset.sizes["time" if incremental == "timestep" else "ens_number"]
+        self.record_axis = {"timestep": "time", "member": "ens_number"}.get(incremental)
+        self.record_step = record_step
+        self.record_coordinates = {}
+        self.batch_limit = (
+            None
+            if record_step is not None
+            else (dataset.sizes[self.record_axis] if self.record_axis else 1)
         )
         self.path, self.ncfile = None, None
         if self.filename.exists() and not overwrite:
@@ -1412,7 +1420,9 @@ class _CFWriter:
             self.ncfile.setncatts(dataset.attrs)
             self.ncfile.pysteps_write_status = "incomplete"
             for dim, size in dataset.sizes.items():
-                self.ncfile.createDimension(dim, size)
+                self.ncfile.createDimension(
+                    dim, None if dim == self.record_axis else size
+                )
             for name, var in dataset.variables.items():
                 options = encoding[name].copy()
                 dtype, fill = options.pop("dtype"), options.pop("_FillValue", None)
@@ -1436,11 +1446,31 @@ class _CFWriter:
                     attrs["add_offset"] = offset
                 output.setncatts(attrs)
                 output.set_auto_maskandscale(False)
-                if name not in self.physical:
+                if self.record_axis in var.dims and name not in self.physical:
+                    self.record_coordinates[name] = prepared[name][0]
+                elif name not in self.physical:
                     output[...] = np.asarray(prepared[name][0], dtype=dtype)
         except Exception:
             self.abort()
             raise
+
+    def _write_record_coordinates(self):
+        """Append the coordinate row belonging to the current callback."""
+        for name, rows in self.record_coordinates.items():
+            if self.record_step is None:
+                value = rows[self.count]
+            elif self.record_axis == "ens_number":
+                value = self.count + 1
+            else:
+                # The template holds the first valid time (or its interval).
+                # Round each lead from the origin to avoid cumulative drift.
+                shift_us = round((self.count + 1) * self.record_step) - round(
+                    self.record_step
+                )
+                first = self.dataset[name].isel(time=0)
+                record = first.copy(data=first.values + np.timedelta64(shift_us, "us"))
+                value, _ = _coordinate_data(record)
+            self.ncfile[name][self.count] = value
 
     def write(self, arrays):
         """Validate and write the next complete batch of physical values."""
@@ -1450,9 +1480,9 @@ class _CFWriter:
                     f"Writer is closed for {str(self.filename)!r}; initialize "
                     "a new exporter before writing another forecast."
                 )
-            if self.count >= self.expected:
+            if self.batch_limit is not None and self.count >= self.batch_limit:
                 raise ValueError(
-                    f"All {self.expected} forecast batches have been written to "
+                    f"All {self.batch_limit} forecast batches have been written to "
                     f"{str(self.filename)!r}; close the exporter instead of "
                     "sending another batch."
                 )
@@ -1476,19 +1506,14 @@ class _CFWriter:
                 # In incremental mode this callback owns one complete slice on
                 # either the time or realization axis. Other dimensions are
                 # written in full. Bulk mode selects the entire variable.
-                axis = "time" if self.incremental == "timestep" else "ens_number"
                 index = tuple(
-                    (
-                        self.count
-                        if dim == axis and self.incremental is not None
-                        else slice(None)
-                    )
+                    self.count if dim == self.record_axis else slice(None)
                     for dim in var.dims
                 )
                 shape = tuple(
                     size
                     for dim, size in zip(var.dims, var.shape)
-                    if self.incremental is None or dim != axis
+                    if dim != self.record_axis
                 )
                 if np.shape(values) != shape:
                     raise ValueError(
@@ -1540,6 +1565,7 @@ class _CFWriter:
             # unpublished file without leaving a partially accepted batch.
             for name, (index, values) in prepared.items():
                 self.ncfile[name][index] = values
+            self._write_record_coordinates()
             self.count += 1
             self.ncfile.sync()
         except Exception:
@@ -1554,12 +1580,10 @@ class _CFWriter:
                 "initialize a new exporter for another output."
             )
         try:
-            if self.count != self.expected:
+            if self.count == 0:
                 raise ValueError(
-                    f"Incomplete forecast: wrote {self.count} of {self.expected} "
-                    f"batches for {str(self.filename)!r} (incremental={self.incremental!r}). "
-                    "Regenerate the forecast with every expected callback batch "
-                    "before closing; partial output is discarded."
+                    f"Incomplete forecast: no batches written to {str(self.filename)!r}. "
+                    "Write a forecast before closing the exporter."
                 )
             for name, (low, high) in self._code_ranges.items():
                 fill = self.encoding[name]["_FillValue"]
@@ -1653,8 +1677,8 @@ def export_netcdf_cf(
     quantization and reject overflow or fill collisions. Invert modelling transforms
     before export. The bulk and incremental forecast APIs share a low-level writer
     because the latter can supply one timestep or ensemble member per callback.
-    Partial output remains under a temporary name and is published only after all
-    expected batches have been written successfully.
+    A successful bulk write publishes the completed dataset atomically.
+    For callbacks, closing the exporter publishes the records received.
     """
     _netcdf4()
     filename = Path(filename)
@@ -1711,8 +1735,21 @@ def _legacy_forecast_writer(
             f"timestep must be positive minutes; received {timestep!r}. "
             "Supply the sampling cadence as a finite positive number."
         )
+    record_step = None
+    time_count = n_timesteps
+    if incremental == "timestep" and not isinstance(n_timesteps, list):
+        time_count = 1
+        record_step = float(timestep) * 60e6
+        if record_step < 1:
+            raise ValueError("Time steps must be at least one microsecond")
+    if incremental == "member":
+        if kwargs.get("ensemble_ids") is None:
+            n_ens_members = 1
+            record_step = 1
+        else:
+            n_ens_members = len(kwargs["ensemble_ids"])
     leads = np.asarray(
-        n_timesteps if isinstance(n_timesteps, list) else np.arange(1, n_timesteps + 1),
+        time_count if isinstance(time_count, list) else np.arange(1, time_count + 1),
         dtype=float,
     )
     if (
@@ -1757,7 +1794,9 @@ def _legacy_forecast_writer(
     dims = ("time", "y", "x")
     sizes = (len(leads), *shape)
     if n_ens_members > 1 or incremental == "member":
-        labels = kwargs.get("ensemble_ids", np.arange(1, n_ens_members + 1))
+        labels = kwargs.get("ensemble_ids")
+        if labels is None:
+            labels = np.arange(1, n_ens_members + 1)
         if len(labels) != n_ens_members:
             raise ValueError(
                 f"ensemble_ids must match n_ens_members={n_ens_members}; "
@@ -1822,27 +1861,34 @@ def _legacy_forecast_writer(
         encoding[variable]["scale_factor"] = scale_factor
     if offset is not None:
         encoding[variable]["add_offset"] = offset
-    options = _encoding(prepared, encoding, legacy=True)
+    record_axis = {"timestep": "time", "member": "ens_number"}.get(incremental)
+    options = _encoding(prepared, encoding, legacy=True, unlimited_dim=record_axis)
     writer = _CFWriter(
         prepared,
         Path(outpath) / (outfnprefix + ".nc"),
         options,
         overwrite=kwargs.get("overwrite", False),
         incremental=incremental,
+        record_step=record_step,
     )
-    return {
+    exporter = {
         "method": "netcdf",
         "_cf_writer": writer,
         "ncfile": writer.ncfile,
         "var_F": writer.ncfile[variable],
+        "fill_value": fill if dtype.kind in "iu" else fill_value,
+        "datatype": datatype,
         "var_time": writer.ncfile["time"],
         "var_name": variable,
         "startdate": startdate,
         "timestep": timestep,
         "metadata": metadata,
         "incremental": incremental,
-        "num_timesteps": len(leads),
+        "num_timesteps": None if incremental == "timestep" else len(leads),
         "timesteps": n_timesteps,
-        "num_ens_members": n_ens_members,
+        "num_ens_members": None if incremental == "member" else n_ens_members,
         "shape": tuple(shape),
     }
+    if "ens_number" in prepared.dims:
+        exporter["var_ens_num"] = writer.ncfile["ens_number"]
+    return exporter
