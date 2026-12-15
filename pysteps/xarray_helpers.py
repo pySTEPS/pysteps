@@ -108,14 +108,15 @@ def compute_lat_lon(
         Two-dimensional latitude and longitude arrays in degrees, of shape
         (len(y_r), len(x_r)).
     """
-    x_2d, y_2d = np.meshgrid(x_r, y_r)
     crs = pyproj.CRS.from_user_input(projection)
     if coordinate_unit is not None and not crs.is_geographic:
         source = crs.source_crs if crs.is_bound else crs
         scale = {"m": 1.0, "km": 1000.0}[coordinate_unit] / source.axis_info[
             0
         ].unit_conversion_factor
-        x_2d, y_2d = x_2d * scale, y_2d * scale
+        if scale != 1:
+            x_r, y_r = np.asarray(x_r) * scale, np.asarray(y_r) * scale
+    x_2d, y_2d = np.meshgrid(x_r, y_r)
     lon, lat = pyproj.Transformer.from_crs(
         crs, crs.geodetic_crs, always_xy=True
     ).transform(x_2d, y_2d)
@@ -162,6 +163,8 @@ def convert_input_to_xarray_dataset(
     metadata: dict[str, str | float | None],
     startdate: datetime | None = None,
     timestep: int | None = None,
+    *,
+    include_latlon: bool = True,
 ) -> xr.Dataset:
     """
     Convert a precipitation array, an optional quality array and a metadata
@@ -184,6 +187,8 @@ def convert_input_to_xarray_dataset(
         Sampling interval in seconds, including fractional seconds. Required
         when precip has a time dimension. Accumulation duration is supplied
         separately by metadata['accutime'] in minutes.
+    include_latlon: bool, optional
+        Compute two-dimensional latitude and longitude coordinates. Defaults to True.
 
     Returns
     -------
@@ -245,16 +250,6 @@ def convert_input_to_xarray_dataset(
         y_r = np.flip(y_r)
 
     crs = pyproj.CRS.from_user_input(metadata["projection"])
-    native_unit = (
-        (crs.source_crs if crs.is_bound else crs).axis_info[0].unit_conversion_factor
-    )
-    coordinate_scale = (
-        1.0
-        if crs.is_geographic
-        else {"m": 1.0, "km": 1000.0}[metadata["cartesian_unit"]] / native_unit
-    )
-    lat, lon = compute_lat_lon(x_r * coordinate_scale, y_r * coordinate_scale, crs)
-
     (
         grid_mapping_var_name,
         grid_mapping_name,
@@ -328,25 +323,22 @@ def convert_input_to_xarray_dataset(
                 "stepsize": xpixelsize,
             },
         ),
-        "lon": (
-            ["y", "x"],
-            lon,
-            {
-                "long_name": "longitude coordinate",
-                "standard_name": "longitude",
-                "units": "degrees_east",
-            },
-        ),
-        "lat": (
-            ["y", "x"],
-            lat,
-            {
-                "long_name": "latitude coordinate",
-                "standard_name": "latitude",
-                "units": "degrees_north",
-            },
-        ),
     }
+    if include_latlon:
+        lat, lon = compute_lat_lon(x_r, y_r, crs, metadata["cartesian_unit"])
+        for name, values, standard, units in (
+            ("lon", lon, "longitude", "degrees_east"),
+            ("lat", lat, "latitude", "degrees_north"),
+        ):
+            coords[name] = (
+                ["y", "x"],
+                values,
+                {
+                    "long_name": standard + " coordinate",
+                    "standard_name": standard,
+                    "units": units,
+                },
+            )
 
     if ens_number is not None:
         coords["ens_number"] = (

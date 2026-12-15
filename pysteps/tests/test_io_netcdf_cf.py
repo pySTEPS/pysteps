@@ -1,6 +1,7 @@
 """Check physical semantics and file ownership in the CF NetCDF APIs."""
 
 from datetime import datetime
+from unittest.mock import patch
 
 import netCDF4
 import numpy as np
@@ -455,6 +456,29 @@ def legacy(tmp_path, mode, *, unit="mm/h", encoding=None):
         ensemble_ids=[0, 7],
         **(encoding or {}),
     )
+
+
+@pytest.mark.parametrize("include_latlon", [False, True])
+def test_legacy_export_computes_geographic_grid_only_on_request(
+    tmp_path, include_latlon
+):
+    options = {"include_latlon": True} if include_latlon else {}
+    with patch.object(Transformer, "from_crs", wraps=Transformer.from_crs) as transform:
+        writer = legacy(tmp_path, None, encoding=options)
+        assert transform.call_count == int(include_latlon)
+    io.export_forecast_dataset(np.ones((2, 3, 2, 3)), writer)
+    io.close_forecast_files(writer)
+    with xr.open_dataset(tmp_path / "legacy.nc") as ds:
+        assert ("lon" in ds) == include_latlon
+        assert ("lat" in ds) == include_latlon
+        if include_latlon:
+            xx, yy = np.meshgrid(ds.x, ds.y)
+            crs = CRS.from_epsg(2193)
+            lon, lat = Transformer.from_crs(
+                crs, crs.geodetic_crs, always_xy=True
+            ).transform(xx, yy)
+            np.testing.assert_allclose(ds.lon, lon, rtol=0, atol=1e-8)
+            np.testing.assert_allclose(ds.lat, lat, rtol=0, atol=1e-8)
 
 
 @pytest.mark.parametrize("mode", [None, "timestep", "member"])

@@ -1784,8 +1784,12 @@ def _legacy_forecast_writer(
     defaults["y1"], defaults["y2"] = sorted(
         [float(metadata["y1"]), float(metadata["y2"])]
     )
+    include_latlon = kwargs.get("include_latlon", False)
     base = convert_input_to_xarray_dataset(
-        np.broadcast_to(np.array(np.nan), shape), None, defaults
+        np.broadcast_to(np.array(np.nan), shape),
+        None,
+        defaults,
+        include_latlon=include_latlon,
     )
     variable = base.attrs["precip_var"]
     origin = utc_datetime(startdate)
@@ -1844,9 +1848,7 @@ def _legacy_forecast_writer(
     base.attrs.update(
         references=kwargs.get("references", ""), comment=kwargs.get("comment", "")
     )
-    prepared = _prepare(
-        base, include_latlon=kwargs.get("include_latlon", False), validate_values=False
-    )
+    prepared = _prepare(base, include_latlon=include_latlon, validate_values=False)
     dtype = np.dtype(datatype)
     fill = (
         fill_value
