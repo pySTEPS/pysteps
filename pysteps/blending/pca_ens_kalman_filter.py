@@ -184,10 +184,10 @@ class EnKFCombinationConfig:
       Optional function that is called after computation of each time step of
       the nowcast. The function takes one argument: a three-dimensional array
       of shape (n_ens_members,h,w), where h and w are the height and width
-      of the input field precip, respectively. This can be used, for instance,
+      of the input precipitation fields, respectively. This can be used, for instance,
       writing the outputs into files.
     return_output: bool
-        Set to False to disable returning the outputs as numpy arrays. This can
+        Set to False to disable returning the output dataset. This can
         save memory if the intermediate results are written to output files using
         the callback function. (Call back function is currently not implemented.)
     n_noise_fields: int
@@ -300,7 +300,7 @@ class ForecastInitialization:
             self.__config.num_workers,
         )
 
-        # Extract the spatial dimensions of the observed precipitation (x, y)
+        # Extract the spatial dimensions of the observed precipitation (y, x)
         self.__params.len_y, self.__params.len_x = self.__obs_precip.shape[1:]
 
         # Generate the mesh grid for spatial coordinates
@@ -425,7 +425,7 @@ class ForecastInitialization:
             precip_forecast_decomp.append(precip_forecast)
 
         # Rearrange the cascaded into a four-dimensional array of shape
-        # (n_cascade_levels,ar_order+1,m,n) for the autoregressive model
+        # (n_cascade_levels,ar_order+1,y,x) for the autoregressive model
         self.precip_cascades = nowcast_utils.stack_cascades(
             precip_forecast_decomp, self.__config.n_cascade_levels
         )
@@ -1682,10 +1682,10 @@ def forecast(
         Optional function that is called after computation of each time step of
         the nowcast. The function takes one argument: a three-dimensional array
         of shape (n_ens_members,h,w), where h and w are the height and width
-        of the input field precip, respectively. This can be used, for instance,
+        of the input precipitation fields, respectively. This can be used, for instance,
         writing the outputs into files.
     return_output: bool, optional
-        Set to False to disable returning the outputs as numpy arrays. This can
+        Set to False to disable returning the output dataset. This can
         save memory if the intermediate results are written to output files using
         the callback function.
     num_workers: int, optional

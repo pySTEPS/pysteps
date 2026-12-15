@@ -32,7 +32,7 @@ def import_netcdf_pysteps(
         Finite replacement for missing values, or NaN to retain missing values.
         Default is NaN.
     onerror : {'warn', 'raise'}, optional
-        Warn and return (None, None), or propagate import errors. Default is
+        Warn and return None, or propagate import errors. Default is
         warn.
     **kwargs : dict
         Options forwarded to pysteps.io.netcdf_cf.import_netcdf_cf, including
@@ -41,64 +41,65 @@ def import_netcdf_pysteps(
 
     Returns
     -------
-    out : xarray.Dataset or tuple
-        Physical dataset on success, or (None, None) after an error with
+    out : xarray.Dataset or None
+        Dataset on success, or None after an error with
         onerror="warn".
 
     Notes
     -----
     Supply missing scientific definitions through metadata. A finite-fill view
     carries a linked validity mask that the CF exporter restores before validation.
-    With load=False, the caller must close the dataset. Invalid onerror values
-    always raise ValueError.
+    Legacy arrays without physical metadata retain their original dimensions and
+    carry no inferred units, temporal support or CRS. dtype and fillna apply to
+    the selected precipitation field. With load=False, the caller must close
+    the dataset. Invalid onerror or dtype values always raise ValueError.
     """
     import warnings
 
-    from pysteps.dataset_metadata import physical_variables
-    from pysteps.io.netcdf_cf import import_netcdf_cf
+    from pysteps.io.netcdf_cf import _float_dtype, _read_netcdf
 
     if not isinstance(onerror, str) or onerror.lower() not in ("warn", "raise"):
         raise ValueError("'onerror' keyword must be 'warn' or 'raise'.")
+
+    dtype = _float_dtype(dtype)
     try:
         if not np.isscalar(fillna) or np.isinf(fillna):
             raise ValueError("fillna must be a finite scalar or NaN")
         kwargs.setdefault("legacy", True)
-        dataset = import_netcdf_cf(filename, dtype=dtype, **kwargs)
+        dataset = _read_netcdf(filename, dtype=dtype, nowcast_compat=True, **kwargs)
         try:
             if not np.isnan(fillna):
-                for name in physical_variables(dataset):
-                    with np.errstate(over="ignore", invalid="ignore"):
-                        replacement = np.asarray(
-                            fillna, dtype=dataset[name].dtype
-                        ).item()
-                    if not np.isfinite(replacement):
-                        raise ValueError(
-                            "fillna cannot be represented by the requested floating dtype"
-                        )
-                    mask_name = name + "_validity"
-                    if mask_name in dataset:
-                        raise ValueError(f"Validity mask name collision: {mask_name!r}")
-                    valid = dataset[name].notnull().astype("int8")
-                    dataset[mask_name] = (
-                        valid.dims,
-                        valid.data,
-                        {
-                            "long_name": "validity of " + name,
-                            "flag_values": np.array([0, 1], dtype="int8"),
-                            "flag_meanings": "missing valid",
-                            "units": "1",
-                        },
+                name = dataset.attrs["precip_var"]
+                with np.errstate(over="ignore", invalid="ignore"):
+                    replacement = np.asarray(fillna, dtype=dataset[name].dtype).item()
+                if not np.isfinite(replacement):
+                    raise ValueError(
+                        "fillna cannot be represented by the requested floating dtype"
                     )
-                    attrs = dataset[name].attrs.copy()
-                    values = dataset[name].fillna(fillna)
-                    dataset[name] = (values.dims, values.data, attrs)
-                    dataset[name].attrs.update(
-                        pysteps_validity_mask=mask_name,
-                        pysteps_fillna_value=float(fillna),
-                        ancillary_variables=" ".join(
-                            filter(None, [attrs.get("ancillary_variables"), mask_name])
-                        ),
-                    )
+                mask_name = name + "_validity"
+                if mask_name in dataset:
+                    raise ValueError(f"Validity mask name collision: {mask_name!r}")
+                valid = dataset[name].notnull().astype("int8")
+                dataset[mask_name] = (
+                    valid.dims,
+                    valid.data,
+                    {
+                        "long_name": "validity of " + name,
+                        "flag_values": np.array([0, 1], dtype="int8"),
+                        "flag_meanings": "missing valid",
+                        "units": "1",
+                    },
+                )
+                attrs = dataset[name].attrs.copy()
+                values = dataset[name].fillna(fillna)
+                dataset[name] = (values.dims, values.data, attrs)
+                dataset[name].attrs.update(
+                    pysteps_validity_mask=mask_name,
+                    pysteps_fillna_value=float(fillna),
+                    ancillary_variables=" ".join(
+                        filter(None, [attrs.get("ancillary_variables"), mask_name])
+                    ),
+                )
             return dataset
         except Exception:
             dataset.close()
@@ -111,4 +112,4 @@ def import_netcdf_pysteps(
             RuntimeWarning,
             stacklevel=2,
         )
-        return None, None
+        return None

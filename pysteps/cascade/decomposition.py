@@ -19,9 +19,9 @@ method is a dictionary with the following key-value pairs:
 +-------------------+----------------------------------------------------------+
 |        Key        |                      Value                               |
 +===================+==========================================================+
-|  cascade_levels   | three-dimensional array of shape (k,m,n), where k is the |
+|  cascade_levels   | three-dimensional array of shape (k,y,x), where k is the |
 |                   | number of cascade levels and the input fields have shape |
-|                   | (m,n)                                                    |
+|                   | (y,x)                                                    |
 |                   | if domain is "spectral" and compact output is requested  |
 |                   | (see the table below), cascade_levels contains a list of |
 |                   | one-dimensional arrays                                   |

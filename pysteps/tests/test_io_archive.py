@@ -1,13 +1,9 @@
 from datetime import datetime
 
-import pytest
-
 import pysteps
 
 
 def test_find_by_date_mch():
-    pytest.importorskip("PIL")
-
     date = datetime.strptime("201505151630", "%Y%m%d%H%M")
     data_source = pysteps.rcparams.data_sources["mch"]
     root_path = data_source["root_path"]

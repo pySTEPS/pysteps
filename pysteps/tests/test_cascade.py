@@ -16,8 +16,6 @@ from pysteps.tests.helpers import smart_assert
 def test_decompose_recompose():
     """Tests cascade decomposition."""
 
-    pytest.importorskip("netCDF4")
-
     root_path = pysteps.rcparams.data_sources["bom"]["root_path"]
     rel_path = os.path.join("prcp-cscn", "2", "2018", "06", "16")
     filename = os.path.join(root_path, rel_path, "2_20180616_120000.prcp-cscn.nc")

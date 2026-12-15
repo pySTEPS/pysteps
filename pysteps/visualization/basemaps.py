@@ -28,12 +28,6 @@ try:
     CARTOPY_IMPORTED = True
 except ImportError:
     CARTOPY_IMPORTED = False
-try:
-    import pyproj
-
-    PYPROJ_IMPORTED = True
-except ImportError:
-    PYPROJ_IMPORTED = False
 
 from . import utils
 
@@ -118,13 +112,6 @@ def plot_geography(
         warnings.warn(
             "The cartopy package is required to plot the geographical map but it is "
             "not installed. Ignoring the geographic information."
-        )
-        return plt.gca()
-
-    if not PYPROJ_IMPORTED:
-        warnings.warn(
-            "the pyproj package is required to plot the geographical map "
-            "but it is not installed"
         )
         return plt.gca()
 

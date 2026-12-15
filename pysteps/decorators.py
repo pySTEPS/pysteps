@@ -47,7 +47,7 @@ def check_input_frames(
 ):
     """
     Check that the input_images used as inputs in the optical-flow
-    methods have the correct shape (t, x, y ).
+    methods have the correct shape (t, y, x).
     """
 
     def _check_input_frames(motion_method_func):
@@ -65,7 +65,7 @@ def check_input_frames(
                 raise ValueError(
                     "input_images dimension mismatch.\n"
                     f"input_images.shape: {str(input_images.shape)}\n"
-                    "(t, x, y ) dimensions expected"
+                    "(t, y, x) dimensions expected"
                 )
 
             if not just_ndim:

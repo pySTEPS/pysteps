@@ -250,8 +250,11 @@ Compatibility and release notes
   existing ``netcdf`` initializer/write/close callback API remains available
   for nowcasting and uses the same output schema.
 * ``import_netcdf_pysteps`` delegates to the shared reader with legacy support.
-  Explicit dtype/fillna/error behaviour is retained. Finite-fill views retain
-  linked validity flags so a later export can recover missing cells.
+  The requested dtype and fill value apply to the selected precipitation field.
+  With ``onerror="warn"``, an import failure issues a warning and returns
+  ``None``. Legacy arrays without physical metadata can be read as stored.
+  Finite-fill views retain linked validity flags so a later CF export can
+  recover missing cells.
 * Metadata errors that previously produced guessed units, duration, CRS or
   observation time now require explicit repair. ``legacy=True`` enables
   documented legacy interpretation; it does not authorize contradictory

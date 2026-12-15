@@ -28,6 +28,7 @@ from pysteps.dataset_metadata import (
     linked,
     normalize_dataset,
     physical_variables,
+    select_variable,
     set_time_metadata,
     temporal_method,
     unit_spec,
@@ -67,11 +68,11 @@ def _float_dtype(dtype):
         dtype = np.dtype(dtype)
     except (TypeError, ValueError) as error:
         raise ValueError(
-            f"dtype must be float32/single or float64/double; received {requested!r}"
+            f"dtype precision must be float32/single or float64/double; received {requested!r}"
         ) from error
     if dtype not in (np.dtype("float32"), np.dtype("float64")):
         raise ValueError(
-            f"dtype must be float32/single or float64/double; received {dtype}"
+            f"dtype precision must be float32/single or float64/double; received {dtype}"
         )
     return dtype
 
@@ -460,6 +461,56 @@ def import_netcdf_cf(
     immediately; physical-value scans are deferred. Missing thresholds, times,
     interval durations, and CRS definitions are not inferred.
     """
+    return _read_netcdf(
+        filename,
+        variable=variable,
+        group=group,
+        dtype=dtype,
+        load=load,
+        legacy=legacy,
+        metadata=metadata,
+    )
+
+
+def _unlabelled_nowcast_variable(source, variable):
+    """Identify legacy array-only files; leave physical files to CF normalization."""
+    selected = variable or source.attrs.get("precip_var")
+    if selected is not None and selected not in source.data_vars:
+        raise KeyError(f"Precipitation variable {selected!r} is absent")
+    candidates = physical_variables(source, legacy=True)
+    names = [selected] if selected else []
+    if (
+        "Conventions" in source.attrs
+        or "projection" in source.attrs
+        or any(
+            {"standard_name", "units", "grid_mapping", "cell_methods"}
+            & source[n].attrs.keys()
+            for n in candidates + names
+        )
+    ):
+        return None
+    if selected is not None:
+        return selected
+    known = [name for name in candidates if "time" in source[name].dims]
+    if len(known) != 1:
+        raise KeyError(
+            f"Expected one precipitation variable with a time dimension; found {known}"
+        )
+    return known[0]
+
+
+def _read_netcdf(
+    filename,
+    *,
+    variable=None,
+    group=None,
+    dtype="double",
+    load=True,
+    legacy=False,
+    metadata=None,
+    nowcast_compat=False,
+):
+    """Read CF data or, for the compatibility API, an unlabelled legacy array."""
     _netcdf4()
     dtype = _float_dtype(dtype)
     if not load:
@@ -491,9 +542,26 @@ def import_netcdf_cf(
             for name, var in source.variables.items()
         }
         _validate_source_storage(source, source_encoding)
+        if nowcast_compat and legacy and metadata is None:
+            name = _unlabelled_nowcast_variable(source, variable)
+            if name is not None:
+                result = _source_validity(source, source_encoding)
+                result.attrs["precip_var"] = name
+                field = result[name]
+                result[name] = field.where(np.isfinite(field)).astype(dtype)
+                if load:
+                    result.load()
+                else:
+                    result.set_close(source.close)
+                return result
         dataset = _metadata(source, metadata, variable, legacy)
         dataset = _cf_coordinates(dataset, legacy=legacy)
         dataset = _source_validity(dataset, source_encoding)
+        if nowcast_compat:
+            active = select_variable(dataset, variable, legacy=legacy)
+            field = dataset[active]
+            if field.dtype.kind == "f":
+                dataset[active] = field.where(np.isfinite(field))
         if load:
             dataset.load()
         dataset = normalize_dataset(
@@ -501,7 +569,15 @@ def import_netcdf_cf(
         )
         for name in physical_variables(dataset):
             attrs = dataset[name].attrs.copy()
-            values = dataset[name].astype(dtype)
+            # Compatibility readers preserve the file spelling when normalization
+            # left the physical units unchanged (e.g. mm h-1 and mm/h).
+            if nowcast_compat:
+                source_unit = source[name].attrs.get("units")
+                if source_unit and unit_spec(source_unit)[1:] == (attrs["units"], 1):
+                    attrs["units"] = source_unit
+            values = dataset[name]
+            if not nowcast_compat or name == dataset.attrs["precip_var"]:
+                values = values.astype(dtype)
             if load and np.isinf(values.values).any():
                 raise ValueError(
                     f"Requested dtype {dtype} overflows physical values in {name!r}: "

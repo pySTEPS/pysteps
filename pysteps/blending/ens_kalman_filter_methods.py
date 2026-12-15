@@ -466,24 +466,24 @@ class MaskedEnKF(EnsembleKalmanFilter):
         Parameters
         ----------
         background_ensemble: np.ndarray
-            Three-dimensional array of shape (n_ens, m, n) containing the background
+            Three-dimensional array of shape (n_ens, y, x) containing the background
             (Nowcast) ensemble forecast for one timestep. This data is used as background
             ensemble in the ensemble Kalman filter.
         observation_ensemble: np.ndarray
-            Three-dimensional array of shape (n_ens, m, n) containing the observation
+            Three-dimensional array of shape (n_ens, y, x) containing the observation
             (NWP) ensemble forecast for one timestep. This data is used as observation
             ensemble in the ensemble Kalman filter.
         resampled_forecast: np.ndarray
-            Three-dimensional array of shape (n_ens, m, n) containing the resampled (post-
+            Three-dimensional array of shape (n_ens, y, x) containing the resampled (post-
             processed) ensemble forecast for one timestep.
 
         Returns
         -------
         analysis_ensemble: np.ndarray
-            Three-dimensional array of shape (n_ens, m, n) containing the Nowcast
+            Three-dimensional array of shape (n_ens, y, x) containing the Nowcast
             ensemble forecast corrected by NWP ensemble data.
         resampled_forecast: np.ndarray
-            Three-dimensional array of shape (n_ens, m, n) containing the resampled (post-
+            Three-dimensional array of shape (n_ens, y, x) containing the resampled (post-
             processed) ensemble forecast for one timestep.
         """
 

@@ -362,6 +362,20 @@ def test_legacy_finite_fill_view_restores_missing_on_export(fill, tmp_path):
     assert actual.precip_intensity[0, 0, 1] > 0
 
 
+def test_compat_fill_and_precision_only_affect_selected_field(tmp_path):
+    source = reference("multiple_variables", active="precip_intensity")
+    source.precip_intensity.values[0, 0, 0] = np.inf
+    source.precip_accum.values[0, 0, 0] = np.nan
+    path = tmp_path / "multiple.nc"
+    source.to_netcdf(path)
+    actual = io.import_netcdf_pysteps(path, dtype="single", fillna=-1, onerror="raise")
+    assert actual.precip_intensity.dtype == np.float32
+    assert actual.precip_intensity.values[0, 0, 0] == -1
+    assert actual.precip_intensity_validity.values[0, 0, 0] == 0
+    assert actual.precip_accum.dtype == source.precip_accum.dtype
+    np.testing.assert_equal(actual.precip_accum.values, source.precip_accum.values)
+
+
 def test_onerror_dtype_and_incomplete_status(tmp_path):
     """Verify onerror dtype and incomplete status."""
     path = tmp_path / "source.nc"
@@ -369,7 +383,7 @@ def test_onerror_dtype_and_incomplete_status(tmp_path):
     with pytest.raises(ValueError, match="dtype"):
         io.import_netcdf_pysteps(path, dtype="int16", onerror="raise")
     with pytest.warns(RuntimeWarning, match="error processing"):
-        assert io.import_netcdf_pysteps(tmp_path / "absent.nc") == (None, None)
+        assert io.import_netcdf_pysteps(tmp_path / "absent.nc") is None
     with pytest.raises(ValueError, match="onerror"):
         io.import_netcdf_pysteps(path, onerror="ignore")
     with netCDF4.Dataset(path, "a") as raw:

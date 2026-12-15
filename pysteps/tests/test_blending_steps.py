@@ -4,81 +4,87 @@ from datetime import datetime, timedelta
 
 import numpy as np
 import pytest
+import xarray as xr
 
 import pysteps
 from pysteps import blending, cascade
+from pysteps.blending.steps import _external_nowcast_to_array
 from pysteps.blending.utils import preprocess_nwp_data
 from pysteps.xarray_helpers import convert_input_to_xarray_dataset
 
 # fmt:off
 steps_arg_values = [
-    (1, 3, 4, 8, 'steps', None, None, False, "spn", True, 4, False, False, 0, False, None, None, None),
-    (1, 3, 4, 8,'steps', "obs", None, False, "spn", True, 4, False, False, 0, False, None, None, None),
-    (1, 3, 4, 8,'steps', "incremental", None, False, "spn", True, 4, False, False, 0, False, None, None, None),
-    (1, 3, 4, 8,'steps', None, "mean", False, "spn", True, 4, False, False, 0, False, None, None, None),
-    (1, 3, 4, 8,'steps', None, "mean", False, "spn", True, 4, False, False, 0, True, None, None, None),
-    (1, 3, 4, 8,'steps', None, "cdf", False, "spn", True, 4, False, False, 0, False, None, None, None),
-    (1, [1, 2, 3], 4, 8,'steps', None, "cdf", False, "spn", True, 4, False, False, 0, False, None, None, None),
+    (1, 3, 4, 8, 'steps', None, None, False, "spn", True, 4, False, False, 0, False, None, None, None, False),
+    (1, 3, 4, 8,'steps', "obs", None, False, "spn", True, 4, False, False, 0, False, None, None, None, False),
+    (1, 3, 4, 8,'steps', "incremental", None, False, "spn", True, 4, False, False, 0, False, None, None, None, False),
+    (1, 3, 4, 8,'steps', None, "mean", False, "spn", True, 4, False, False, 0, False, None, None, None, False),
+    (1, 3, 4, 8,'steps', None, "mean", False, "spn", True, 4, False, False, 0, True, None, None, None, False),
+    (1, 3, 4, 8,'steps', None, "cdf", False, "spn", True, 4, False, False, 0, False, None, None, None, False),
+    (1, [1, 2, 3], 4, 8,'steps', None, "cdf", False, "spn", True, 4, False, False, 0, False, None, None, None, False),
     # Regression test for a gap in the timesteps list (e.g. [1, 3] skips 2): this used to raise
     # "TypeError: 'NoneType' object is not iterable" because the bin for the skipped step never
     # got a value written to final_blended_forecast_all_members_one_timestep.
-    (1, [1, 3], 4, 8,'steps', None, "cdf", False, "spn", True, 4, False, False, 0, False, None, None, None),
-    (1, 3, 4, 8,'steps', "incremental", "cdf", False, "spn", True, 4, False, False, 0, False, None, None, None),
-    (1, 3, 4, 6,'steps', "incremental", "cdf", False, "bps", True, 4, False, False, 0, False, None, None, None),
-    (1, 3, 4, 6,'steps', "incremental", "cdf", False, "bps", False, 4, False, False, 0, False, None, None, None),
-    (1, 3, 4, 6,'steps', "incremental", "cdf", False, "bps", False, 4, False, False, 0, True, None, None, None),
-    (1, 3, 4, 9,'steps', "incremental", "cdf", False, "spn", True, 4, False, False, 0, False, None, None, None),
-    (2, 3, 10, 8,'steps', "incremental", "cdf", False, "spn", True, 10, False, False, 0, False, None, None, None),
-    (5, 3, 5, 8,'steps', "incremental", "cdf", False, "spn", True, 5, False, False, 0, False, None, None, None),
-    (1, 10, 1, 8,'steps', "incremental", "cdf", False, "spn", True, 1, False, False, 0, False, None, None, None),
-    (2, 3, 2, 8,'steps', "incremental", "cdf", True, "spn", True, 2, False, False, 0, False, None, None, None),
-    (1, 3, 6, 8,'steps', None, None, False, "spn", True, 6, False, False, 0, False, None, None, None),
-    (1, 3, 6, 8,'steps', None, None, False, "spn", True, 6, False, False, 0, False, "bps", None, None),
+    (1, [1, 3], 4, 8,'steps', None, "cdf", False, "spn", True, 4, False, False, 0, False, None, None, None, False),
+    (1, 3, 4, 8,'steps', "incremental", "cdf", False, "spn", True, 4, False, False, 0, False, None, None, None, False),
+    (1, 3, 4, 6,'steps', "incremental", "cdf", False, "bps", True, 4, False, False, 0, False, None, None, None, False),
+    (1, 3, 4, 6,'steps', "incremental", "cdf", False, "bps", False, 4, False, False, 0, False, None, None, None, False),
+    (1, 3, 4, 6,'steps', "incremental", "cdf", False, "bps", False, 4, False, False, 0, True, None, None, None, False),
+    (1, 3, 4, 9,'steps', "incremental", "cdf", False, "spn", True, 4, False, False, 0, False, None, None, None, False),
+    (2, 3, 10, 8,'steps', "incremental", "cdf", False, "spn", True, 10, False, False, 0, False, None, None, None, False),
+    (5, 3, 5, 8,'steps', "incremental", "cdf", False, "spn", True, 5, False, False, 0, False, None, None, None, False),
+    (1, 10, 1, 8,'steps', "incremental", "cdf", False, "spn", True, 1, False, False, 0, False, None, None, None, False),
+    (2, 3, 2, 8,'steps', "incremental", "cdf", True, "spn", True, 2, False, False, 0, False, None, None, None, False),
+    (1, 3, 6, 8,'steps', None, None, False, "spn", True, 6, False, False, 0, False, None, None, None, False),
+    (1, 3, 6, 8,'steps', None, None, False, "spn", True, 6, False, False, 0, False, "bps", None, None, False),
     # Test the case where the radar image contains no rain.
-    (1, 3, 6, 8,'steps', None, None, False, "spn", True, 6, True, False, 0, False, None, None, None),
-    (5, 3, 5, 6,'steps', "incremental", "cdf", False, "spn", False, 5, True, False, 0, False, None, None, None),
-    (5, 3, 5, 6,'steps', "incremental", "cdf", False, "spn", False, 5, True, False, 0, True, None, None, None),
+    (1, 3, 6, 8,'steps', None, None, False, "spn", True, 6, True, False, 0, False, None, None, None, False),
+    (5, 3, 5, 6,'steps', "incremental", "cdf", False, "spn", False, 5, True, False, 0, False, None, None, None, False),
+    (5, 3, 5, 6,'steps', "incremental", "cdf", False, "spn", False, 5, True, False, 0, True, None, None, None, False),
     # Test the case where the NWP fields contain no rain.
-    (1, 3, 6, 8,'steps', None, None, False, "spn", True, 6, False, True, 0, False, None, None, None),
-    (5, 3, 5, 6,'steps', "incremental", "cdf", False, "spn", False, 5, False, True, 0, True, None, None, None),
+    (1, 3, 6, 8,'steps', None, None, False, "spn", True, 6, False, True, 0, False, None, None, None, False),
+    (5, 3, 5, 6,'steps', "incremental", "cdf", False, "spn", False, 5, False, True, 0, True, None, None, None, False),
     # Test the case where both the radar image and the NWP fields contain no rain.
-    (1, 3, 6, 8,'steps', None, None, False, "spn", True, 6, True, True, 0, False, None, None, None),
-    (5, 3, 5, 6,'steps', "incremental", "cdf", False, "spn", False, 5, True, True, 0, False, None, None, None),
-    (5, 3, 5, 6,'steps', "obs", "mean", True, "spn", True, 5, True, True, 0, False, None, None, None),
+    (1, 3, 6, 8,'steps', None, None, False, "spn", True, 6, True, True, 0, False, None, None, None, False),
+    (5, 3, 5, 6,'steps', "incremental", "cdf", False, "spn", False, 5, True, True, 0, False, None, None, None, False),
+    (5, 3, 5, 6,'steps', "obs", "mean", True, "spn", True, 5, True, True, 0, False, None, None, None, False),
     # Test cases where we apply timestep_start_full_nwp_weight
-    (1, 10, 2, 6,'steps', "incremental", "cdf", False, "bps", False, 2, False, False, 0, True, None, None, 5),
-    (1, 10, 2, 6,'steps', "incremental", "cdf", False, "spn", False, 2, False, False, 0, False, None, None, 5),
+    (1, 10, 2, 6,'steps', "incremental", "cdf", False, "bps", False, 2, False, False, 0, True, None, None, 5, False),
+    (1, 10, 2, 6,'steps', "incremental", "cdf", False, "spn", False, 2, False, False, 0, False, None, None, 5, False),
     # Test for smooth radar mask
-    (1, 3, 6, 8,'steps', None, None, False, "spn", True, 6, False, False, 80, False, None, None, None),
-    (5, 3, 5, 6,'steps', "incremental", "cdf", False, "spn", False, 5, False, False, 80, False, None, None, None),
-    (5, 3, 5, 6,'steps', "obs", "mean", False, "spn", False, 5, False, False, 80, False, None, None, None),
-    (1, 3, 6, 8,'steps', None, None, False, "spn", True, 6, False, True, 80, False, None, None, None),
-    (5, 3, 5, 6,'steps', "incremental", "cdf", False, "spn", False, 5, True, False, 80, True, None, None, None),
-    (5, 3, 5, 6,'steps', "obs", "mean", False, "spn", False, 5, True, True, 80, False, None, None, None),
-    (5, [1, 2, 3], 5, 6,'steps', "obs", "mean", False, "spn", False, 5, True, True, 80, False, None, None, None),
-    (5, [1, 3], 5, 6,'steps', "obs", "mean", False, "spn", False, 5, True, True, 80, False, None, None, None),
+    (1, 3, 6, 8,'steps', None, None, False, "spn", True, 6, False, False, 80, False, None, None, None, False),
+    (5, 3, 5, 6,'steps', "incremental", "cdf", False, "spn", False, 5, False, False, 80, False, None, None, None, False),
+    (5, 3, 5, 6,'steps', "obs", "mean", False, "spn", False, 5, False, False, 80, False, None, None, None, False),
+    (1, 3, 6, 8,'steps', None, None, False, "spn", True, 6, False, True, 80, False, None, None, None, False),
+    (5, 3, 5, 6,'steps', "incremental", "cdf", False, "spn", False, 5, True, False, 80, True, None, None, None, False),
+    (5, 3, 5, 6,'steps', "obs", "mean", False, "spn", False, 5, True, True, 80, False, None, None, None, False),
+    (5, [1, 2, 3], 5, 6,'steps', "obs", "mean", False, "spn", False, 5, True, True, 80, False, None, None, None, False),
+    (5, [1, 3], 5, 6,'steps', "obs", "mean", False, "spn", False, 5, True, True, 80, False, None, None, None, False),
     # Test the usage of a max_mask_rim in the mask_kwargs
-    (1, 3, 6, 8,'steps', None, None, False, "bps", True, 6, False, False, 80, False, None, 40, None),
-    (5, 3, 5, 6,'steps', "obs", "mean", False, "bps", False, 5, False, False, 80, False, None, 40, None),
-    (5, 3, 5, 6,'steps', "incremental", "cdf", False, "bps", False, 5, False, False, 80, False, None, 25, None),
-    (5, 3, 5, 6,'steps', "incremental", "cdf", False, "bps", False, 5, False, False, 80, False, None, 40, None),
-    (5, 3, 5, 6,'steps', "incremental", "cdf", False, "bps", False, 5, False, False, 80, False, None, 60, None),
+    (1, 3, 6, 8,'steps', None, None, False, "bps", True, 6, False, False, 80, False, None, 40, None, False),
+    (5, 3, 5, 6,'steps', "obs", "mean", False, "bps", False, 5, False, False, 80, False, None, 40, None, False),
+    (5, 3, 5, 6,'steps', "incremental", "cdf", False, "bps", False, 5, False, False, 80, False, None, 25, None, False),
+    (5, 3, 5, 6,'steps', "incremental", "cdf", False, "bps", False, 5, False, False, 80, False, None, 40, None, False),
+    (5, 3, 5, 6,'steps', "incremental", "cdf", False, "bps", False, 5, False, False, 80, False, None, 60, None, False),
     #Test the externally provided nowcast
-    (1, 10, 1, 8,'external_nowcast_det', None, None, False, "spn", True, 1, False, False, 0, False, None, None, None),
-    (1, 10, 1, 8,'external_nowcast_det', "incremental", None, False, "bps", True, 1, False, False, 0, False, None, None, None),
-    (1, 10, 1, 8,'external_nowcast_det', "incremental", None, False, "spn", True, 1, False, False, 80, False, None, None, None),
-    (1, 10, 1, 8,'external_nowcast_det', "incremental", None, False, "bps", True, 1, True, False, 0, False, None, None, None),
-    (1, 10, 1, 8,'external_nowcast_det', "incremental", None, False, "spn", True, 1, False, True, 0, False, None, None, None),
-    (1, 10, 1, 8,'external_nowcast_det', "incremental", None, False, "bps", True, 1, True, True, 0, False, None, None, None),
-    (1, 10, 1, 8,'external_nowcast_det', "incremental", "cdf", False, "spn", True, 1, False, False, 0, True, None, None, None),
-    (1, 10, 1, 8,'external_nowcast_det', "incremental", "obs", False, "bps", True, 1, False, False, 0, False, None, None, None),
-    (1, 10, 1, 8,'external_nowcast_det', "incremental", None, False, "bps", True, 1, False, False, 0, False, None, None, 5),
-    (5, 10, 5, 8,'external_nowcast_ens', "incremental", None, False, "spn", True, 5, False, False, 0, False, None, None, None),
-    (5, 10, 5, 8,'external_nowcast_ens', "incremental", None, False, "spn", True, 5, False, False, 0, False, None, None, None),
-    (1, 10, 5, 8,'external_nowcast_ens', "incremental", None, False, "spn", True, 5, False, False, 0, False, None, None, None),
-    (1, 10, 1, 8,'external_nowcast_ens', "incremental", "cdf", False, "bps", True, 5, False, False, 0, False, None, None, None),
-    (5, 10, 1, 8,'external_nowcast_ens', "incremental", "obs", False, "spn", True, 5, False, False, 0, False, None, None, None),
-    (1, 10, 5, 8,'external_nowcast_ens', "incremental", "cdf", False, "bps", True, 5, False, False, 0, False, None, None, 5)
+    (1, 10, 1, 8,'external_nowcast_det', None, None, False, "spn", True, 1, False, False, 0, False, None, None, None, False),
+    (1, 10, 1, 8,'external_nowcast_det', "incremental", None, False, "bps", True, 1, False, False, 0, False, None, None, None, False),
+    (1, 10, 1, 8,'external_nowcast_det', "incremental", None, False, "spn", True, 1, False, False, 80, False, None, None, None, False),
+    (1, 10, 1, 8,'external_nowcast_det', "incremental", None, False, "bps", True, 1, True, False, 0, False, None, None, None, False),
+    (1, 10, 1, 8,'external_nowcast_det', "incremental", None, False, "spn", True, 1, False, True, 0, False, None, None, None, False),
+    (1, 10, 1, 8,'external_nowcast_det', "incremental", None, False, "bps", True, 1, True, True, 0, False, None, None, None, False),
+    (1, 10, 1, 8,'external_nowcast_det', "incremental", "cdf", False, "spn", True, 1, False, False, 0, True, None, None, None, False),
+    (1, 10, 1, 8,'external_nowcast_det', "incremental", "obs", False, "bps", True, 1, False, False, 0, False, None, None, None, False),
+    (1, 10, 1, 8,'external_nowcast_det', "incremental", None, False, "bps", True, 1, False, False, 0, False, None, None, 5, False),
+    (5, 10, 5, 8,'external_nowcast_ens', "incremental", None, False, "spn", True, 5, False, False, 0, False, None, None, None, False),
+    (5, 10, 5, 8,'external_nowcast_ens', "incremental", None, False, "spn", True, 5, False, False, 0, False, None, None, None, False),
+    (1, 10, 5, 8,'external_nowcast_ens', "incremental", None, False, "spn", True, 5, False, False, 0, False, None, None, None, False),
+    (1, 10, 1, 8,'external_nowcast_ens', "incremental", "cdf", False, "bps", True, 5, False, False, 0, False, None, None, None, False),
+    (5, 10, 1, 8,'external_nowcast_ens', "incremental", "obs", False, "spn", True, 5, False, False, 0, False, None, None, None, False),
+    (1, 10, 5, 8,'external_nowcast_ens', "incremental", "cdf", False, "bps", True, 5, False, False, 0, False, None, None, 5, False),
+    # Regression test for #579: with conditional=False and a low fraction of rainy pixels,
+    # the noise adjustment coefficients exploded and so did the forecast values.
+    (1, 3, 4, 8,'steps', None, None, False, "spn", True, 4, False, False, 0, False, None, None, None, True),
+    (1, 3, 4, 8,'steps', "incremental", None, False, "bps", True, 4, False, False, 0, False, None, None, None, True)
 ]
 
 # fmt:on
@@ -91,8 +97,12 @@ def run_and_assert_forecast(
     n_timesteps,
     converter,
     metadata,
+    max_precip=None,
 ):
-    """Run a blended nowcast and assert the output has the expected shape."""
+    """Run a blended nowcast and assert the output has the expected shape.
+
+    If max_precip is given, also assert that the forecast (in mm/h) stays below it.
+    """
     precip_forecast_dataset = blending.steps.forecast(radar_dataset, **forecast_kwargs)
     precip_var_forecast = precip_forecast_dataset.attrs["precip_var"]
     precip_forecast = precip_forecast_dataset[precip_var_forecast].values
@@ -119,6 +129,10 @@ def run_and_assert_forecast(
     assert precip_forecast.shape[1] == n_timesteps, (
         "Wrong amount of output time steps in converted forecast output"
     )
+    if max_precip is not None:
+        assert np.nanmax(precip_forecast) < max_precip, (
+            "Forecast precipitation values exploded (see #579)"
+        )
 
 
 steps_arg_names = (
@@ -140,6 +154,7 @@ steps_arg_names = (
     "vel_pert_method",
     "max_mask_rim",
     "timestep_start_full_nwp_weight",
+    "low_rain_fraction",
 )
 
 
@@ -163,6 +178,7 @@ def test_steps_blending(
     vel_pert_method,
     max_mask_rim,
     timestep_start_full_nwp_weight,
+    low_rain_fraction,
 ):
     pytest.importorskip("cv2")
 
@@ -224,6 +240,11 @@ def test_steps_blending(
         radar_precip[2, 30:155, 39 + 1 * 2] = 1.0
         radar_precip[2, 30:155, 40 + 1 * 3] = 0.5
         radar_precip[2, 30:155, 41 + 1 * 3] = 0.1
+
+    if low_rain_fraction:
+        # Keep only a thin strip of the rain band: ~0.15% of the domain is rainy
+        radar_precip[:, :100, :] = 0.0
+        radar_precip[:, 105:, :] = 0.0
 
     precip_nowcast = np.zeros((n_ens_members, last_timestep + 1, 200, 200))
 
@@ -347,6 +368,20 @@ def test_steps_blending(
     radar_dataset = transformer(radar_dataset)
     model_dataset = transformer(model_dataset)
 
+    if nowcasting_method == "external_nowcast":
+        # Like the nowcasting methods, the external nowcast only contains the
+        # forecast lead times, not the issue time
+        nowcast_dataset = convert_input_to_xarray_dataset(
+            precip_nowcast[:, 1:],
+            None,
+            metadata,
+            datetime.fromisoformat("2021-07-04T12:05:00.000000000"),
+            300,
+        )
+        nowcast_dataset = transformer(converter(nowcast_dataset))
+    else:
+        nowcast_dataset = None
+
     radar_precip_var = radar_dataset.attrs["precip_var"]
     model_precip_var = model_dataset.attrs["precip_var"]
 
@@ -391,6 +426,8 @@ def test_steps_blending(
     ###
     forecast_kwargs = dict(
         model_dataset=nwp_preproc_dataset,
+        precip_nowcast=nowcast_dataset,
+        nowcasting_method=nowcasting_method,
         timesteps=timesteps,
         timestep=5.0,
         issuetime=datetime.fromisoformat("2021-07-04T12:00:00.000000000"),
@@ -415,7 +452,7 @@ def test_steps_blending(
         smooth_radar_mask_range=smooth_radar_mask_range,
         callback=None,
         return_output=True,
-        seed=None,
+        seed=42,
         num_workers=1,
         fft_method="numpy",
         domain="spatial",
@@ -440,6 +477,7 @@ def test_steps_blending(
         n_timesteps,
         converter,
         metadata,
+        max_precip=1000.0 if low_rain_fraction else None,
     )
 
 
@@ -552,7 +590,9 @@ def _make_external_nowcast_weight_inputs():
         ~np.isfinite(nowcast_dataset[nowcast_precip_var].values)
     ] = nowcast_dataset[nowcast_precip_var].attrs["zerovalue"]
 
-    precip_nowcast = nowcast_dataset[nowcast_precip_var].values
+    # Like the nowcasting methods, the external nowcast only contains the
+    # forecast lead times, not the issue time
+    precip_nowcast = nowcast_dataset.isel(time=slice(1, None))
 
     oflow_method = pysteps.motion.get_method("lucaskanade")
     nwp_preproc_dataset = preprocess_nwp_data(
@@ -643,7 +683,6 @@ def test_steps_blending_external_nowcast_weight_distribution():
     share and collapsed the forecast onto the NWP far too quickly.
     """
     pytest.importorskip("cv2")
-    pytest.importorskip("netCDF4")
 
     radar_dataset_w_velocity, precip_nowcast, common_kwargs = (
         _make_external_nowcast_weight_inputs()
@@ -709,7 +748,6 @@ def test_steps_blending_external_nowcast_with_noise_weight_distribution():
     path, component-for-component.
     """
     pytest.importorskip("cv2")
-    pytest.importorskip("netCDF4")
 
     radar_dataset_w_velocity, precip_nowcast, common_kwargs = (
         _make_external_nowcast_weight_inputs()
@@ -755,7 +793,6 @@ def test_steps_blending_partial_zero_radar(ar_order):
     precipitation (initiating cell corner case that produces NaN autocorrelations
     for the earlier, all-zero cascade levels)."""
     pytest.importorskip("cv2")
-    pytest.importorskip("netCDF4")
 
     n_timesteps = 3
     metadata = dict(
@@ -889,3 +926,192 @@ def test_steps_blending_partial_zero_radar(ar_order):
         converter=converter,
         metadata=metadata,
     )
+
+
+def test_steps_blending_external_nowcast_dataset():
+    """The external nowcast is a dataset: check the accepted forms and the errors."""
+    pytest.importorskip("cv2")
+    pytest.importorskip("netCDF4")
+
+    radar_dataset_w_velocity, precip_nowcast, common_kwargs = (
+        _make_external_nowcast_weight_inputs()
+    )
+
+    def run(nowcast):
+        forecast = blending.steps.forecast(
+            radar_dataset_w_velocity.copy(deep=True),
+            precip_nowcast=nowcast,
+            nowcasting_method="external_nowcast",
+            noise_method=None,
+            **common_kwargs,
+        )
+        return forecast[forecast.attrs["precip_var"]].values
+
+    # A deterministic nowcast does not need an ensemble dimension
+    np.testing.assert_array_equal(
+        run(precip_nowcast.isel(ens_number=0)), run(precip_nowcast)
+    )
+
+    with pytest.raises(ValueError, match="lead times"):
+        run(precip_nowcast.isel(time=slice(None, -1)))
+
+    with pytest.raises(ValueError, match="transform"):
+        run(pysteps.utils.get_method("dB")(precip_nowcast, inverse=True))
+
+    other_zerovalue = precip_nowcast.copy(deep=True)
+    other_zerovalue[other_zerovalue.attrs["precip_var"]].attrs["zerovalue"] -= 5.0
+    with pytest.raises(ValueError, match="zerovalue"):
+        run(other_zerovalue)
+
+    with pytest.raises(ValueError, match="x coordinates"):
+        run(precip_nowcast.assign_coords(x=precip_nowcast.x + 1000.0))
+
+
+def test_external_nowcast_to_array_selects_requested_lead_times():
+    """The external nowcast must provide exactly the requested lead times, in
+    order, whether the request is contiguous or sparse and whether the input
+    contains additional timestamps."""
+    proj = "+proj=stere +lat_0=90 +lat_ts=60 +lon_0=10 +a=6378137 +b=6356752"
+    ny, nx = 4, 4
+    y = 1000.0 * (np.arange(ny) + 0.5)
+    x = 1000.0 * (np.arange(nx) + 0.5)
+
+    def build_dataset(times, values, ensemble):
+        dims = ("ens_number", "time", "y", "x") if ensemble else ("time", "y", "x")
+        coords = {
+            "time": times,
+            "y": ("y", y, {"stepsize": 1000.0, "units": "m"}),
+            "x": ("x", x, {"stepsize": 1000.0, "units": "m"}),
+        }
+        if ensemble:
+            coords["ens_number"] = np.arange(values.shape[0])
+        da = xr.DataArray(
+            values,
+            dims=dims,
+            coords=coords,
+            name="precip",
+            attrs={"units": "mm/h", "threshold": 0.1, "zerovalue": 0.0},
+        )
+        ds = xr.Dataset({"precip": da})
+        ds.attrs = {"projection": proj, "precip_var": "precip", "cartesian_unit": "m"}
+        return ds
+
+    radar = build_dataset(300.0 * np.arange(1, 6), np.zeros((5, ny, nx)), False)
+
+    # One distinct constant field per timestamp: the field for the timestamp
+    # t is filled with t, so any wrong selection shows up in the values
+    all_times = 300.0 * np.arange(1, 7)
+    nowcast_values = np.ones((2, 6, ny, nx)) * all_times[None, :, None, None]
+    nowcast = build_dataset(all_times, nowcast_values, ensemble=True)
+
+    lead_times = 300.0 * np.arange(1, 6)
+
+    # Contiguous request: all lead times, selected with a slice
+    result = _external_nowcast_to_array(nowcast, radar, lead_times)
+    assert result.shape == (2, 5, ny, nx)
+    np.testing.assert_array_equal(result, nowcast_values[:, :5])
+
+    # Sparse request: only a subset of the available timestamps, which cannot
+    # be selected with a slice
+    sparse_lead_times = lead_times[[0, 2]]
+    result = _external_nowcast_to_array(nowcast, radar, sparse_lead_times)
+    assert result.shape == (2, 2, ny, nx)
+    np.testing.assert_array_equal(result, nowcast_values[:, [0, 2]])
+
+    # A requested lead time that is missing in the input raises
+    with pytest.raises(ValueError, match="missing"):
+        _external_nowcast_to_array(nowcast, radar, np.append(lead_times, 3000.0))
+
+    # A deterministic nowcast gets an ensemble axis
+    result = _external_nowcast_to_array(
+        build_dataset(all_times, nowcast_values[0], False), radar, lead_times
+    )
+    assert result.shape == (1, 5, ny, nx)
+    np.testing.assert_array_equal(result[0], nowcast_values[0, :5])
+
+
+def test_steps_blending_external_nowcast_spn_no_noise():
+    """Regression test for SPN blending with an external nowcast and no noise.
+
+    When ``nowcasting_method="external_nowcast"`` and ``noise_method=None``,
+    ``cascade_stack_all_components`` omits the noise cascade. The SPN weights
+    path must keep all non-noise components when building the covariance matrix
+    and still allocate the trailing noise weight row, for both single-NWP and
+    multi-member (``blend_nwp_members=True``) configurations.
+    """
+    pytest.importorskip("cv2")
+
+    radar_dataset_w_velocity, precip_nowcast, common_kwargs = (
+        _make_external_nowcast_weight_inputs()
+    )
+    n_timesteps = common_kwargs["timesteps"]
+    n_cascade_levels = common_kwargs["n_cascade_levels"]
+
+    # Single NWP model (blend_nwp_members=False): previously failed with
+    # TypeError: len() of unsized object in calculate_weights_spn.
+    single_kwargs = dict(
+        radar_dataset=radar_dataset_w_velocity.copy(deep=True),
+        precip_nowcast=precip_nowcast,
+        nowcasting_method="external_nowcast",
+        noise_method=None,
+        **{**common_kwargs, "weights_method": "spn"},
+    )
+    single_weights = _capture_full_blend_weights(single_kwargs)
+    assert len(single_weights) == n_timesteps
+    assert all(w.shape == (2, n_cascade_levels) for w in single_weights)
+    assert all(np.all(np.isfinite(w)) for w in single_weights)
+
+    single_forecast = blending.steps.forecast(
+        **{
+            **single_kwargs,
+            "radar_dataset": radar_dataset_w_velocity.copy(deep=True),
+        }
+    )
+    single_precip = single_forecast[single_forecast.attrs["precip_var"]].values
+    assert single_precip.shape == (1, n_timesteps, 200, 200)
+    assert np.all(np.isfinite(single_precip))
+
+    # Multi-member NWP (blend_nwp_members=True): previously dropped the last
+    # NWP member from the SPN covariance matrix.
+    model_ds = common_kwargs["model_dataset"]
+    ens_dim = [d for d in model_ds.dims if d not in ("time", "y", "x", "scale_level")][
+        0
+    ]
+    model_ds_2 = model_ds.copy(deep=True).assign_coords({ens_dim: [1]})
+    model_var = model_ds_2.attrs["precip_var"]
+    model_ds_2[model_var] = model_ds_2[model_var].roll(x=5, y=-4, roll_coords=False)
+    model_ds_multi = xr.concat([model_ds, model_ds_2], dim=ens_dim)
+
+    nowcast_dim = [d for d in precip_nowcast.dims if d not in ("time", "y", "x")][0]
+    nowcast_2 = precip_nowcast.copy(deep=True).assign_coords({nowcast_dim: [1]})
+    nowcast_var = nowcast_2.attrs["precip_var"]
+    nowcast_2[nowcast_var] = nowcast_2[nowcast_var].roll(x=-3, roll_coords=False)
+    precip_nowcast_multi = xr.concat([precip_nowcast, nowcast_2], dim=nowcast_dim)
+
+    multi_kwargs = dict(
+        radar_dataset=radar_dataset_w_velocity.copy(deep=True),
+        precip_nowcast=precip_nowcast_multi,
+        nowcasting_method="external_nowcast",
+        noise_method=None,
+        **{
+            **common_kwargs,
+            "model_dataset": model_ds_multi,
+            "blend_nwp_members": True,
+            "n_ens_members": 2,
+            "weights_method": "spn",
+        },
+    )
+    multi_weights = _capture_full_blend_weights(multi_kwargs)
+    assert len(multi_weights) == 2 * n_timesteps
+    assert all(w.shape == (3, n_cascade_levels) for w in multi_weights)
+    assert all(np.all(np.isfinite(w)) for w in multi_weights)
+
+    multi_forecast = blending.steps.forecast(
+        **{
+            **multi_kwargs,
+            "radar_dataset": radar_dataset_w_velocity.copy(deep=True),
+        }
+    )
+    multi_precip = multi_forecast[multi_forecast.attrs["precip_var"]].values
+    assert multi_precip.shape == (2, n_timesteps, 200, 200)
+    assert np.all(np.isfinite(multi_precip))

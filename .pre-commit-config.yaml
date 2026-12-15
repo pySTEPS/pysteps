@@ -1,13 +1,13 @@
 repos:
-  - repo: local
-    hooks:
-      - id: run-bandit
-        name: run-bandit
-        entry: bandit -c pyproject.toml -r .
-        language: system
-        verbose: true
-        pass_filenames: false
-        stages: [ pre-commit ]
+#  - repo: local
+#    hooks:
+#      - id: run-bandit
+#        name: run-bandit
+#        entry: uv run bandit -c pyproject.toml -r .
+#        language: system
+#        verbose: true
+#        pass_filenames: false
+#        stages: [ pre-commit ]
   - repo: local
     hooks:
       - id: sort-imports

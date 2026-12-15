@@ -93,7 +93,6 @@ Generic functions
 
 import os
 from datetime import datetime
-from importlib.metadata import version as get_version
 
 import numpy as np
 
@@ -111,18 +110,6 @@ try:
     GDAL_IMPORTED = True
 except ImportError:
     GDAL_IMPORTED = False
-try:
-    import netCDF4
-
-    NETCDF4_IMPORTED = True
-except ImportError:
-    NETCDF4_IMPORTED = False
-try:
-    import pyproj
-
-    PYPROJ_IMPORTED = True
-except ImportError:
-    PYPROJ_IMPORTED = False
 
 
 def initialize_forecast_exporter_geotiff(
@@ -428,6 +415,7 @@ def initialize_forecast_exporter_netcdf(
         standard netCDF4 fill_value is used.
         For int16 this compatibility API uses -32767 by default. The
         dataset-first CF exporter instead reserves -32768 explicitly.
+        The counterpart on import is the fillna argument of import_netcdf_pysteps.
     scale_factor: float, optional
         Positive CF packed-data scale in physical units per stored code. Encode as
         stored_value = (physical_value - offset) / scale_factor, rounding
@@ -539,11 +527,6 @@ def export_forecast_dataset(field, exporter):
     if "_cf_writer" in exporter:
         exporter["_cf_writer"].write(field)
         return
-
-    if exporter["method"] == "netcdf" and not NETCDF4_IMPORTED:
-        raise MissingOptionalDependency(
-            "netCDF4 package is required for netcdf exporters but it is not installed"
-        )
 
     if exporter["incremental"] is None:
         if exporter["num_ens_members"] > 1:
