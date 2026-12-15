@@ -933,3 +933,62 @@ def test_finite_fill_view_rejects_dtype_overflow(tmp_path):
     reference("instantaneous_rate").to_netcdf(path)
     with pytest.raises(ValueError, match="fillna cannot be represented"):
         io.import_netcdf_pysteps(path, dtype="single", fillna=1e100, onerror="raise")
+
+
+def test_exporter_lifecycle(tmp_path):
+    import gc
+
+    with pytest.raises(RuntimeError, match="interrupted"):
+        with legacy(tmp_path, "member") as exporter:
+            io.export_forecast_dataset(np.ones((3, 2, 3)), exporter)
+            raise RuntimeError("interrupted")
+    assert not list(tmp_path.iterdir())
+    exporter = legacy(tmp_path, "member")
+    del exporter
+    gc.collect()
+    assert not list(tmp_path.iterdir())
+    with legacy(tmp_path, "member") as exporter:
+        io.export_forecast_dataset(np.ones((3, 2, 3)), exporter)
+    assert (tmp_path / "legacy.nc").is_file()
+
+
+def test_lazy_bulk_export_packs_spatial_planes(tmp_path, monkeypatch):
+    from pysteps.io import netcdf_cf
+
+    source = reference("ensemble_rate")
+    source.to_netcdf(tmp_path / "input.nc")
+    original = netcdf_cf._stored_values
+    shapes = []
+
+    def inspect(values, options, **kwargs):
+        if kwargs.get("name") == "precip_intensity":
+            shapes.append(np.shape(values))
+        return original(values, options, **kwargs)
+
+    monkeypatch.setattr(netcdf_cf, "_stored_values", inspect)
+    pytest.importorskip("dask.array")
+    with io.import_netcdf_cf(tmp_path / "input.nc", load=False, fillna=0) as ds:
+        assert ds.precip_intensity.chunksizes["time"] == (1, 1, 1)
+        assert ds.precip_intensity.chunksizes["ens_number"] == (1, 1)
+        path = io.export_netcdf_cf(ds, tmp_path / "output.nc")
+    assert shapes == [(2, 3)] * 6
+    np.testing.assert_equal(
+        io.import_netcdf_cf(path).precip_intensity.values,
+        source.precip_intensity.values,
+    )
+
+
+def test_wrapped_cf_reader_requires_explicit_mode(tmp_path):
+    source = reference("instantaneous_rate").isel(time=slice(0, 1))
+    path = io.export_netcdf_cf(source, tmp_path / "frame.nc")
+    inputs = ([path], [source.time.values[0].astype("datetime64[us]").astype(datetime)])
+
+    def wrapped(filename):
+        return io.import_netcdf_cf(filename)
+
+    with pytest.raises(ValueError, match="cf_frames=True"):
+        io.read_timeseries(inputs, wrapped, timestep=450)
+    actual = io.read_timeseries(inputs, wrapped, timestep=450, cf_frames=True)
+    np.testing.assert_equal(
+        actual.precip_intensity.values, source.precip_intensity.values
+    )

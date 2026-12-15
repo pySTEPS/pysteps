@@ -96,7 +96,6 @@ from datetime import datetime
 
 import numpy as np
 
-from pysteps.dataset_metadata import cf_grid_mapping
 from pysteps.exceptions import MissingOptionalDependency
 from pysteps.io.netcdf_cf import _legacy_forecast_writer, export_netcdf_cf
 
@@ -699,18 +698,6 @@ def _export_kineros(field, exporter):
 def _export_netcdf(field, exporter):
     """Write the next forecast batch through the shared CF writer."""
     exporter["_cf_writer"].write(field)
-
-
-def _convert_proj4_to_grid_mapping(projection):
-    """Return legacy mapping names and complete CF projection attributes."""
-    attrs = cf_grid_mapping(projection, projected=False)
-    mapping = attrs.pop("grid_mapping_name")
-    name = {
-        "polar_stereographic": "polar_stereographic",
-        "albers_conical_equal_area": "proj",
-        "lambert_conformal_conic": "lcc",
-    }.get(mapping, "crs")
-    return name, mapping, attrs
 
 
 def _create_geotiff_file(outfn, driver, shape, metadata, num_bands):

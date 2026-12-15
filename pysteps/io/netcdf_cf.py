@@ -16,6 +16,7 @@ Legacy forecast callbacks use the same schema and validated region writes.
 
 import os
 import tempfile
+import weakref
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -30,6 +31,7 @@ from pysteps.dataset_metadata import (
     physical_variables,
     select_variable,
     set_time_metadata,
+    spatial_slices,
     temporal_method,
     unit_spec,
     utc_datetime,
@@ -413,6 +415,7 @@ def import_netcdf_cf(
     variable=None,
     group=None,
     dtype="double",
+    fillna=np.nan,
     load=True,
     legacy=False,
     metadata=None,
@@ -432,6 +435,9 @@ def import_netcdf_cf(
     dtype : str or numpy.dtype, optional
         Physical output precision: float32/'single' or float64/'double'. Default
         is 'double'.
+    fillna : float, optional
+        Replacement for missing values in the active field. Defaults to NaN.
+        A finite replacement adds a linked validity mask for lossless re-export.
     load : bool, optional
         Load arrays and close the file before returning. Default is True. False
         requires dask and leaves file ownership with the caller.
@@ -466,6 +472,7 @@ def import_netcdf_cf(
         variable=variable,
         group=group,
         dtype=dtype,
+        fillna=fillna,
         load=load,
         legacy=legacy,
         metadata=metadata,
@@ -499,12 +506,49 @@ def _unlabelled_nowcast_variable(source, variable):
     return known[0]
 
 
+def _finite_fill_view(dataset, fillna):
+    """Represent missing active-field pixels by a finite value plus a validity mask."""
+    if np.isnan(fillna):
+        return dataset
+    name = dataset.attrs["precip_var"]
+    with np.errstate(over="ignore", invalid="ignore"):
+        replacement = np.asarray(fillna, dtype=dataset[name].dtype).item()
+    if not np.isfinite(replacement):
+        raise ValueError("fillna cannot be represented by the requested floating dtype")
+    mask_name = name + "_validity"
+    if mask_name in dataset:
+        raise ValueError(f"Validity mask name collision: {mask_name!r}")
+    valid = dataset[name].notnull().astype("int8")
+    dataset[mask_name] = (
+        valid.dims,
+        valid.data,
+        {
+            "long_name": "validity of " + name,
+            "flag_values": np.array([0, 1], dtype="int8"),
+            "flag_meanings": "missing valid",
+            "units": "1",
+        },
+    )
+    attrs = dataset[name].attrs.copy()
+    values = dataset[name].fillna(fillna)
+    dataset[name] = (values.dims, values.data, attrs)
+    dataset[name].attrs.update(
+        pysteps_validity_mask=mask_name,
+        pysteps_fillna_value=float(fillna),
+        ancillary_variables=" ".join(
+            filter(None, [attrs.get("ancillary_variables"), mask_name])
+        ),
+    )
+    return dataset
+
+
 def _read_netcdf(
     filename,
     *,
     variable=None,
     group=None,
     dtype="double",
+    fillna=np.nan,
     load=True,
     legacy=False,
     metadata=None,
@@ -513,6 +557,8 @@ def _read_netcdf(
     """Read CF data or, for the compatibility API, an unlabelled legacy array."""
     _netcdf4()
     dtype = _float_dtype(dtype)
+    if not _real_scalar(fillna) or np.isinf(fillna):
+        raise ValueError("fillna must be a finite scalar or NaN")
     if not load:
         try:
             import dask.array  # noqa: F401
@@ -527,9 +573,27 @@ def _read_netcdf(
         decode_coords=False,
         decode_times=xr.coders.CFDatetimeCoder(time_unit="us"),
         mask_and_scale=True,
-        chunks=None if load else {},
+        cache=load,
     )
+    backend = source
     try:
+        if not load:
+            # Even a contiguous input file can be read a member and time at a
+            # time. Include nonstandard CF axis names as well as legacy names.
+            chunks = {
+                dim: 1
+                for dim in source.dims
+                if dim in ("time", "ens_number")
+                or (
+                    dim in source.coords
+                    and (
+                        source[dim].attrs.get("standard_name")
+                        in ("time", "realization")
+                        or np.issubdtype(source[dim].dtype, np.datetime64)
+                    )
+                )
+            }
+            source = backend.chunk(chunks)
         if source.attrs.get("pysteps_write_status", "complete") != "complete":
             raise ValueError(
                 f"NetCDF output {str(filename)!r} is incomplete: "
@@ -552,8 +616,8 @@ def _read_netcdf(
                 if load:
                     result.load()
                 else:
-                    result.set_close(source.close)
-                return result
+                    result.set_close(backend.close)
+                return _finite_fill_view(result, fillna)
         dataset = _metadata(source, metadata, variable, legacy)
         dataset = _cf_coordinates(dataset, legacy=legacy)
         dataset = _source_validity(dataset, source_encoding)
@@ -600,14 +664,14 @@ def _read_netcdf(
         if load:
             dataset.set_close(None)
         else:
-            dataset.set_close(source.close)
-        return dataset
+            dataset.set_close(backend.close)
+        return _finite_fill_view(dataset, fillna)
     except Exception:
-        source.close()
+        backend.close()
         raise
     finally:
         if load:
-            source.close()
+            backend.close()
 
 
 def _restore_validity(dataset):
@@ -630,10 +694,13 @@ def _restore_validity(dataset):
                 "Align the mask dimensions with the physical field before export."
             )
         mask = dataset[mask_name]
-        if not np.isin(mask.values, [0, 1]).all():
+        if any(
+            not np.isin(mask.variable[index].values, [0, 1]).all()
+            for index in spatial_slices(mask)
+        ):
             raise ValueError(
                 f"Validity mask codes must be zero or one: {mask_name!r} for "
-                f"{name!r} has {_describe(mask.values)}. Use 0 for missing "
+                f"{name!r}. Use 0 for missing "
                 "and 1 for observed pixels."
             )
         attrs.pop("pysteps_fillna_value", None)
@@ -938,9 +1005,12 @@ def _encoding(dataset, encoding=None, *, legacy=False, unlimited_dim=None):
             }
         else:
             if dtype.kind in "bu" or dtype.kind == "i" and dtype.itemsize > 4:
-                values = var.values
                 limit = np.iinfo("int32")
-                if np.any(values < limit.min) or np.any(values > limit.max):
+                regions = spatial_slices(var) if var.ndim > 2 else [Ellipsis]
+                for region in regions:
+                    values = var[region].values
+                    if not (np.any(values < limit.min) or np.any(values > limit.max)):
+                        continue
                     raise ValueError(
                         f"{name!r} is outside the CF-1.8 int32 profile: "
                         f"{_describe(values)}. Use values between {limit.min} "
@@ -1354,9 +1424,18 @@ class _CFWriter:
             )
         # Encode small coordinates/auxiliaries before any file is created.
         prepared = {}
+        spatial_aux = set()
         for name, var in dataset.variables.items():
             if name not in self.physical:
-                values, attrs = _coordinate_data(var)
+                if (
+                    {"x", "y"} & set(var.dims)
+                    and var.ndim > 2
+                    and not np.issubdtype(var.dtype, np.datetime64)
+                ):
+                    spatial_aux.add(name)
+                    attrs = var.attrs.copy()
+                else:
+                    values, attrs = _coordinate_data(var)
                 for key in ("flag_values", "flag_masks"):
                     if key in attrs:
                         original = np.asarray(attrs[key])
@@ -1383,7 +1462,9 @@ class _CFWriter:
                         attrs[key] = cast
                 # Mask auxiliary missing values before casting flag codes.
                 prepared[name] = (
-                    _stored_values(values, encoding[name], name=name),
+                    None
+                    if name in spatial_aux
+                    else _stored_values(values, encoding[name], name=name),
                     attrs,
                 )
         for parent in dataset.variables:
@@ -1417,6 +1498,9 @@ class _CFWriter:
             os.close(fd)
             self.path = Path(name)
             self.ncfile = _netcdf4().Dataset(self.path, "w", format="NETCDF4")
+            self._cleanup = weakref.finalize(
+                self, _discard_output, self.ncfile, self.path
+            )
             self.ncfile.setncatts(dataset.attrs)
             self.ncfile.pysteps_write_status = "incomplete"
             for dim, size in dataset.sizes.items():
@@ -1446,7 +1530,12 @@ class _CFWriter:
                     attrs["add_offset"] = offset
                 output.setncatts(attrs)
                 output.set_auto_maskandscale(False)
-                if self.record_axis in var.dims and name not in self.physical:
+                if name in spatial_aux:
+                    for index in spatial_slices(var):
+                        output[index] = _stored_values(
+                            var[index].values, encoding[name], name=name
+                        )
+                elif self.record_axis in var.dims and name not in self.physical:
                     self.record_coordinates[name] = prepared[name][0]
                 elif name not in self.physical:
                     output[...] = np.asarray(prepared[name][0], dtype=dtype)
@@ -1500,7 +1589,6 @@ class _CFWriter:
                     f"expected={self.physical}, received={list(arrays)}. "
                     "Supply exactly one array per selected field."
                 )
-            prepared = {}
             for name, values in arrays.items():
                 var = self.dataset[name]
                 # In incremental mode this callback owns one complete slice on
@@ -1523,54 +1611,58 @@ class _CFWriter:
                         "Supply the full field for bulk export, or one complete "
                         "slice on the selected callback axis."
                     )
-                prepared[name] = (
-                    index,
-                    _stored_values(
-                        values,
-                        self.encoding[name],
-                        quantity=unit_spec(var.attrs["units"])[0],
-                        valid_limits=_valid_limits(var.attrs, name=name),
-                        name=name,
-                    ),
-                )
-            for name, (_, values) in prepared.items():
-                options = self.encoding[name]
-                fill = options.get("_FillValue")
-                if (
-                    fill is None
-                    or not np.isfinite(fill)
-                    or _valid_limits(self.dataset[name].attrs, name=name) is not None
-                ):
-                    continue
-                # Endpoint integer fill codes imply a safe default range.
-                if options["dtype"].kind == "i":
-                    limit = np.iinfo(options["dtype"])
-                    if fill in (limit.min, limit.max):
-                        continue
-                valid = values != fill
-                if valid.any():
-                    low, high = float(values[valid].min()), float(values[valid].max())
-                    previous = self._code_ranges.get(name, (low, high))
-                    low, high = min(low, previous[0]), max(high, previous[1])
-                    if low <= fill <= high:
-                        raise ValueError(
-                            f"The fill code must be outside the stored valid range "
-                            f"for {name!r}: _FillValue={fill}, "
-                            f"stored bounds=({low}, {high}). Choose a fill code "
-                            "outside the range across all forecast batches."
-                        )
-                    self._code_ranges[name] = (low, high)
-            # Validate and encode every physical variable in the batch before
-            # performing any region write. A failure therefore aborts the
-            # unpublished file without leaving a partially accepted batch.
-            for name, (index, values) in prepared.items():
-                self.ncfile[name][index] = values
+                if isinstance(values, xr.DataArray) and self.incremental is None:
+                    for region in spatial_slices(var):
+                        self._write_region(name, region, values.variable[region].values)
+                else:
+                    self._write_region(name, index, values)
             self._write_record_coordinates()
             self.count += 1
             self.ncfile.sync()
         except Exception:
             self.abort()
             raise
+
+    def _write_region(self, name, index, data):
+        var = self.dataset[name]
+        values = _stored_values(
+            data,
+            self.encoding[name],
+            quantity=unit_spec(var.attrs["units"])[0],
+            valid_limits=_valid_limits(var.attrs, name=name),
+            name=name,
+        )
+        self._track_code_range(name, values)
+        self.ncfile[name][index] = values
+
+    def _track_code_range(self, name, values):
+        """Check fill-code collisions across every written region of this field."""
+        options = self.encoding[name]
+        fill = options.get("_FillValue")
+        if (
+            fill is None
+            or not np.isfinite(fill)
+            or _valid_limits(self.dataset[name].attrs, name=name) is not None
+        ):
+            return
+        # Endpoint integer fill codes imply a safe default range.
+        if options["dtype"].kind == "i":
+            limit = np.iinfo(options["dtype"])
+            if fill in (limit.min, limit.max):
+                return
+        valid = values != fill
+        if valid.any():
+            low, high = float(values[valid].min()), float(values[valid].max())
+            previous = self._code_ranges.get(name, (low, high))
+            low, high = min(low, previous[0]), max(high, previous[1])
+            if low <= fill <= high:
+                raise ValueError(
+                    f"The fill code must be outside the stored valid range "
+                    f"for {name!r}: _FillValue={fill}, "
+                    f"stored bounds=({low}, {high}). Choose a fill code "
+                    "outside the range across all forecast batches."
+                )
+            self._code_ranges[name] = (low, high)
 
     def finish(self):
         """Publish the completed file atomically and return its Path."""
@@ -1604,6 +1696,7 @@ class _CFWriter:
                 # process after the initial existence check.
                 os.link(self.path, self.filename)
                 self.path.unlink()
+            self._cleanup.detach()
             self.closed = True
             return self.filename
         except Exception:
@@ -1612,12 +1705,34 @@ class _CFWriter:
 
     def abort(self):
         """Close the temporary file and remove unpublished output."""
-        if self.ncfile is not None:
-            self.ncfile.close()
-            self.ncfile = None
-        if self.path is not None:
+        if hasattr(self, "_cleanup"):
+            self._cleanup()
+        elif self.path is not None:
             self.path.unlink(missing_ok=True)
+        self.ncfile = None
         self.closed = True
+
+
+def _discard_output(ncfile, path):
+    try:
+        if ncfile.isopen():
+            ncfile.close()
+    finally:
+        path.unlink(missing_ok=True)
+
+
+class _ForecastExporter(dict):
+    """Legacy exporter dictionary with deterministic resource management."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        writer = self["_cf_writer"]
+        if exc_type is not None:
+            writer.abort()
+        elif not writer.closed:
+            writer.finish()
 
 
 def export_netcdf_cf(
@@ -1692,7 +1807,7 @@ def export_netcdf_cf(
     # Validate the schema before creation, then each batch before region writes.
     writer = _CFWriter(prepared, filename, options, overwrite=overwrite)
     try:
-        writer.write({name: prepared[name].values for name in writer.physical})
+        writer.write({name: prepared[name] for name in writer.physical})
         return writer.finish()
     except Exception:
         writer.abort()
@@ -1893,4 +2008,4 @@ def _legacy_forecast_writer(
     }
     if "ens_number" in prepared.dims:
         exporter["var_ens_num"] = writer.ncfile["ens_number"]
-    return exporter
+    return _ForecastExporter(exporter)

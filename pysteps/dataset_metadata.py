@@ -407,6 +407,21 @@ def cadence_seconds(coordinate, *, require=False):
     return result
 
 
+def spatial_slices(variable):
+    """Yield positional indices for one horizontal plane per time and member."""
+    record_shape = tuple(
+        size
+        for dim, size in zip(variable.dims, variable.shape)
+        if dim not in ("x", "y")
+    )
+    for record in np.ndindex(record_shape):
+        positions = iter(record)
+        yield tuple(
+            slice(None) if dim in ("x", "y") else next(positions)
+            for dim in variable.dims
+        )
+
+
 def time_bounds(dataset, variable, *, legacy=False, validate_values=True):
     """
     Return validated interval bounds without inferring them from cadence.
@@ -469,15 +484,19 @@ def time_bounds(dataset, variable, *, legacy=False, validate_values=True):
     duration = (bounds[:, 1] - bounds[:, 0]) / np.timedelta64(1, "s")
     zero = duration == 0
     if zero.any():
-        data = (
-            dataset[variable].isel({time: np.flatnonzero(zero)}).values
-            if validate_values
-            else None
-        )
+        first = dataset[variable].isel({time: 0})
         if (
             zero.sum() != 1
             or not zero[0]
-            or (validate_values and np.any(np.isfinite(data) & (data != 0)))
+            or (
+                validate_values
+                and any(
+                    np.any(np.isfinite(plane) & (plane != 0))
+                    for plane in (
+                        first.variable[index].values for index in spatial_slices(first)
+                    )
+                )
+            )
         ):
             raise ValueError(
                 "Only an initial zero cumulative amount can have zero duration"
@@ -1386,11 +1405,12 @@ def normalize_dataset(
         dataset[name].attrs["grid_mapping"] = mapping_name
         dataset[name].encoding.pop("grid_mapping", None)
         if validate_values:
-            data = dataset[name].values
-            if np.isinf(data).any() or (
-                quantity != "reflectivity" and np.any(data < 0)
-            ):
-                raise ValueError(f"Invalid physical values in {name!r}")
+            for index in spatial_slices(dataset[name]):
+                data = dataset[name].variable[index].values
+                if np.isinf(data).any() or (
+                    quantity != "reflectivity" and np.any(data < 0)
+                ):
+                    raise ValueError(f"Invalid physical values in {name!r}")
         if require_model and name == active:
             for key in ("threshold", "zerovalue"):
                 if (

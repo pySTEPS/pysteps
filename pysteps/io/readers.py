@@ -15,16 +15,21 @@ import warnings
 
 import numpy as np
 import xarray as xr
+from pyproj import CRS
 
 from pysteps.dataset_metadata import (
+    physical_variables,
     set_time_metadata,
+    temporal_axis,
     temporal_method,
     time_bounds,
     utc_datetime,
 )
 
 
-def read_timeseries(inputfns, importer, timestep=None, **kwargs) -> xr.Dataset | None:
+def read_timeseries(
+    inputfns, importer, timestep=None, *, cf_frames=None, **kwargs
+) -> xr.Dataset | None:
     """
     Read a time series of input files using the methods implemented in the
     :py:mod:`pysteps.io.importers` module and stack them into a 3d xarray
@@ -40,6 +45,10 @@ def read_timeseries(inputfns, importer, timestep=None, **kwargs) -> xr.Dataset |
     timestep: float, optional
         Sampling interval in seconds, including fractional seconds. Infer it
         from the supplied dates when more than one date is available.
+    cf_frames : bool, optional
+        Stack explicitly dated singleton CF datasets and validate their time and
+        grid metadata. Enabled by default for the registered netcdf_cf importer.
+        Set True for a custom CF importer or a wrapped importer.
     **kwargs: dict
         Optional keyword arguments for the importer.
 
@@ -61,6 +70,14 @@ def read_timeseries(inputfns, importer, timestep=None, **kwargs) -> xr.Dataset |
 
     """
 
+    from pysteps.io.netcdf_cf import import_netcdf_cf
+
+    if cf_frames is None:
+        cf_frames = importer is import_netcdf_cf
+    if cf_frames and kwargs.get("load") is False:
+        raise ValueError(
+            "read_timeseries needs eager CF frames; open lazy files directly"
+        )
     # check for missing data
     dataset_ref = None
     if all(ifn is None for ifn in inputfns):
@@ -68,6 +85,8 @@ def read_timeseries(inputfns, importer, timestep=None, **kwargs) -> xr.Dataset |
     else:
         if len(inputfns[0]) == 0:
             return None
+        if len(inputfns[0]) != len(inputfns[1]):
+            raise ValueError("Archive filenames and dates must have matching lengths")
         for ifn in inputfns[0]:
             if ifn is not None:
                 dataset_ref = importer(ifn, **kwargs)
@@ -102,8 +121,11 @@ def read_timeseries(inputfns, importer, timestep=None, **kwargs) -> xr.Dataset |
         ):
             raise ValueError("supplied dates are not evenly spaced")
 
-    if "time" in dataset_ref.dims:
+    if cf_frames:
         return _read_cf_frames(inputfns, importer, dataset_ref, timestep, **kwargs)
+    if "time" in dataset_ref.dims:
+        dataset_ref.close()
+        raise ValueError("For dated singleton CF files, pass cf_frames=True")
 
     datasets = []
     for i, ifn in enumerate(inputfns[0]):
@@ -161,15 +183,6 @@ def read_timeseries(inputfns, importer, timestep=None, **kwargs) -> xr.Dataset |
 
 def _read_cf_frames(inputfns, importer, reference, timestep, **kwargs):
     """Stack explicitly dated singleton CF files without replacing their times."""
-    from pyproj import CRS
-
-    from pysteps.dataset_metadata import physical_variables, temporal_axis
-
-    if kwargs.get("load") is False:
-        reference.close()
-        raise ValueError(
-            "read_timeseries needs eager CF frames; open lazy files directly"
-        )
     first = next(name for name in inputfns[0] if name is not None)
     physical = physical_variables(reference)
     missing = any(name is None for name in inputfns[0])
@@ -181,85 +194,14 @@ def _read_cf_frames(inputfns, importer, reference, timestep, **kwargs):
             if filename is None or filename == first
             else importer(filename, **kwargs)
         )
-        if (
-            any(temporal_axis(frame, name) != "time" for name in physical)
-            or frame.sizes.get("time") != 1
-        ):
-            raise ValueError(
-                "CF archive frames must contain one valid time on a shared time axis; import multi-time files directly"
-            )
-        if physical_variables(frame) != physical:
-            raise ValueError("CF archive physical variables differ between files")
-        if not CRS(frame.attrs["projection"]).equals(
-            CRS(reference.attrs["projection"])
-        ) or any(
-            not np.array_equal(frame[axis], reference[axis]) for axis in ("x", "y")
-        ):
-            raise ValueError("CF archive grid/CRS differs between files")
-        for name in physical:
-            if frame[name].attrs["units"] != reference[name].attrs[
-                "units"
-            ] or temporal_method(frame, name) != temporal_method(reference, name):
-                raise ValueError(
-                    "CF archive quantity or temporal meaning differs between files"
-                )
-            if (
-                missing
-                and temporal_method(frame, name) != "point"
-                and frame[name].attrs.get("accutime")
-                != reference[name].attrs.get("accutime")
-            ):
-                raise ValueError(
-                    "Padding missing CF intervals requires one known fixed duration"
-                )
+        _validate_cf_frame(frame, reference, physical, missing)
         if filename is None:
-            delta = date - frame.time.values[0]
-            for name in frame.data_vars:
-                if "time" in frame[name].dims:
-                    value = frame[name]
-                    frame[name] = (value.dims, value.data * np.nan, value.attrs.copy())
-            for name in list(frame.coords):
-                if "time" in frame[name].dims and np.issubdtype(
-                    frame[name].dtype, np.datetime64
-                ):
-                    coordinate = frame[name]
-                    frame = frame.assign_coords(
-                        {
-                            name: (
-                                coordinate.dims,
-                                coordinate.values + delta,
-                                coordinate.attrs,
-                            )
-                        }
-                    )
-            for name in physical:
-                if (
-                    temporal_method(frame, name) != "point"
-                    and frame[name].attrs.get("accutime") is None
-                ):
-                    raise ValueError(
-                        "Padding missing CF intervals requires one known fixed duration"
-                    )
+            frame = _missing_cf_frame(frame, physical, date)
         elif frame.time.values[0] != date:
             raise ValueError("CF valid time conflicts with the archive date")
         for name in physical:
-            for key in ("threshold", "zerovalue"):
-                if frame[name].attrs.get(key) != reference[name].attrs.get(key):
-                    raise ValueError(
-                        f"CF archive {key} varies; provide an explicit parameter-field policy"
-                    )
             frame[name].attrs.pop("accutime", None)
         frame.time.attrs.pop("stepsize", None)
-        if (
-            "forecast_reference_time" in frame
-            and "forecast_reference_time" in reference
-            and not np.array_equal(
-                frame.forecast_reference_time, reference.forecast_reference_time
-            )
-        ):
-            raise ValueError(
-                "CF archive forecast origins differ; import forecasts separately"
-            )
         datasets.append(frame)
     dataset = xr.concat(
         datasets,
@@ -280,3 +222,84 @@ def _read_cf_frames(inputfns, importer, reference, timestep, **kwargs):
     if dataset.sizes["time"] == 1:
         dataset.time.attrs["stepsize"] = float(timestep)
     return dataset
+
+
+def _validate_cf_frame(frame, reference, physical, missing):
+    """Verify grid, support and physical identity before concatenating frames."""
+    if physical_variables(frame) != physical:
+        raise ValueError("CF archive physical variables differ between files")
+    if (
+        any(temporal_axis(frame, name) != "time" for name in physical)
+        or frame.sizes.get("time") != 1
+    ):
+        raise ValueError(
+            "CF archive frames must contain one valid time on a shared time axis; import multi-time files directly"
+        )
+    if not CRS(frame.attrs["projection"]).equals(
+        CRS(reference.attrs["projection"])
+    ) or any(not np.array_equal(frame[axis], reference[axis]) for axis in ("x", "y")):
+        raise ValueError("CF archive grid/CRS differs between files")
+    for name in physical:
+        if frame[name].attrs["units"] != reference[name].attrs[
+            "units"
+        ] or temporal_method(frame, name) != temporal_method(reference, name):
+            raise ValueError(
+                "CF archive quantity or temporal meaning differs between files"
+            )
+        if (
+            missing
+            and temporal_method(frame, name) != "point"
+            and frame[name].attrs.get("accutime")
+            != reference[name].attrs.get("accutime")
+        ):
+            raise ValueError(
+                "Padding missing CF intervals requires one known fixed duration"
+            )
+    for name in physical:
+        for key in ("threshold", "zerovalue"):
+            if frame[name].attrs.get(key) != reference[name].attrs.get(key):
+                raise ValueError(
+                    f"CF archive {key} varies; provide an explicit parameter-field policy"
+                )
+    if (
+        "forecast_reference_time" in frame
+        and "forecast_reference_time" in reference
+        and not np.array_equal(
+            frame.forecast_reference_time, reference.forecast_reference_time
+        )
+    ):
+        raise ValueError(
+            "CF archive forecast origins differ; import forecasts separately"
+        )
+
+
+def _missing_cf_frame(frame, physical, date):
+    """Pad an absent observation and shift its known temporal support."""
+    delta = date - frame.time.values[0]
+    for name in frame.data_vars:
+        if "time" in frame[name].dims:
+            value = frame[name]
+            frame[name] = (value.dims, value.data * np.nan, value.attrs.copy())
+    for name in list(frame.coords):
+        if "time" in frame[name].dims and np.issubdtype(
+            frame[name].dtype, np.datetime64
+        ):
+            coordinate = frame[name]
+            frame = frame.assign_coords(
+                {
+                    name: (
+                        coordinate.dims,
+                        coordinate.values + delta,
+                        coordinate.attrs,
+                    )
+                }
+            )
+    for name in physical:
+        if (
+            temporal_method(frame, name) != "point"
+            and frame[name].attrs.get("accutime") is None
+        ):
+            raise ValueError(
+                "Padding missing CF intervals requires one known fixed duration"
+            )
+    return frame

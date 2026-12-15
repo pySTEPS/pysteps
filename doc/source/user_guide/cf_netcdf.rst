@@ -278,3 +278,19 @@ Compatibility and release notes
   dBZ itself is a physical representation and needs no inverse transform.
 * CF NetCDF I/O requires xarray >= 2025.1.2 and pyproj >= 3.0. Iris and the
   CF checker are development tools, not runtime dependencies.
+
+* The registered CF importer accepts ``fillna``. A finite replacement applies
+  to the selected precipitation field and adds a validity mask for re-export.
+* Bulk export packs one horizontal precipitation plane per member and valid
+  time. For lazy inputs the source chunk size also affects peak memory.
+* The NetCDF forecast initializer returns a dictionary supporting the
+  ``with`` statement. Successful context exit or ``close_forecast_files``
+  publishes the destination. Exceptions discard the temporary file. An
+  abandoned exporter also cleans up on garbage collection. A forced process
+  kill can leave a sibling ``.<filename>.incomplete-*.nc`` file; it can be
+  removed after confirming its writer has stopped.
+* For a custom importer returning dated singleton CF datasets, pass
+  ``cf_frames=True`` to ``io.read_timeseries``. The registered CF importer
+  selects this mode automatically.
+* netCDF4, pyproj and Pillow are required installation dependencies. A broken
+  installation may raise an import error when importing pySTEPS.

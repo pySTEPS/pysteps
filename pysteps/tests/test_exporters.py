@@ -11,7 +11,6 @@ from numpy.testing import assert_array_almost_equal
 
 from pysteps.io import import_netcdf_pysteps
 from pysteps.io.exporters import (
-    _convert_proj4_to_grid_mapping,
     _get_geotiff_filename,
     close_forecast_files,
     export_forecast_dataset,
@@ -235,14 +234,17 @@ def test_io_export_netcdf_one_member_one_time_step(
         ),
     ],
 )
-def test_convert_proj4_to_grid_mapping(proj4str, expected_value):
+def test_cf_grid_mapping(proj4str, expected_value):
     """
-    test the grid mapping in function _convert_proj4_to_grid_mapping()
+    Verify CF projection attributes reconstruct each input CRS.
     """
     from pyproj import CRS
 
-    name, mapping, attributes = _convert_proj4_to_grid_mapping(proj4str)
-    assert (name, mapping) == expected_value[:2]
+    from pysteps.dataset_metadata import cf_grid_mapping
+
+    attributes = cf_grid_mapping(proj4str)
+    mapping = attributes["grid_mapping_name"]
+    assert mapping == expected_value[1]
     restored = CRS.from_cf({"grid_mapping_name": mapping, **attributes})
     assert restored.equals(CRS.from_user_input(proj4str), ignore_axis_order=True)
     for key, value in expected_value[2].items():
