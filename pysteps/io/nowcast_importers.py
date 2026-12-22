@@ -1,23 +1,8 @@
-# -*- coding: utf-8 -*-
-"""
-pysteps.io.nowcast_importers
-============================
+"""Read pySTEPS forecast NetCDF datasets through the compatibility interface.
 
-Methods for importing nowcast files.
-
-The methods in this module implement the following interface::
-
-  import_xxx(filename, optional arguments)
-
-where xxx is the name (or abbreviation) of the file format and filename is the
-name of the input file.
-
-The output of each method is an xarray dataset containing the nowcast, with the
-variables and attributes as stored in the file. The attributes used by pysteps are
-described in the documentation of :py:mod:`pysteps.io.importers`.
-
-Available Nowcast Importers
----------------------------
+New physical CF files use :func:`pysteps.io.import_netcdf_cf`. Both readers
+return an xarray Dataset. The compatibility reader also supports unlabelled
+legacy arrays and the historical warn/return-None error policy.
 
 .. autosummary::
     :toctree: ../generated/
@@ -26,110 +11,68 @@ Available Nowcast Importers
 """
 
 import numpy as np
-import xarray as xr
 
-_ACCEPTED_PRECISIONS = ["float32", "float64", "single", "double"]
-
-_KNOWN_PRECIP_VARIABLE_NAMES = ("precip_intensity", "precip_accum", "reflectivity")
-
-
-def _find_precip_variable(dataset):
-    """
-    Find the precipitation variable in an imported nowcast dataset.
-
-    The variable is identified by the dataset attribute 'precip_var' if
-    present, and otherwise by matching the variable names written by the
-    pysteps netcdf exporter.
-    """
-    precip_var = dataset.attrs.get("precip_var")
-    if precip_var is not None:
-        if precip_var not in dataset.data_vars:
-            raise KeyError(
-                "The precipitation variable '{}' indicated by the dataset "
-                "attribute 'precip_var' is not present in the file. The "
-                "available variables are: {}".format(
-                    precip_var, sorted(dataset.data_vars)
-                )
-            )
-        return precip_var
-
-    candidates = [
-        name
-        for name in dataset.data_vars
-        if name in _KNOWN_PRECIP_VARIABLE_NAMES and "time" in dataset[name].dims
-    ]
-    if len(candidates) != 1:
-        raise KeyError(
-            "Unable to identify the precipitation variable in the file. "
-            "Expected exactly one of {} having a time dimension, but found "
-            "{}. Write the file with a 'precip_var' dataset attribute to "
-            "identify it explicitly.".format(
-                list(_KNOWN_PRECIP_VARIABLE_NAMES), candidates
-            )
-        )
-    return candidates[0]
+__all__ = ["import_netcdf_pysteps"]
 
 
 def import_netcdf_pysteps(
     filename, dtype="double", fillna=np.nan, onerror="warn", **kwargs
 ):
     """
-    Read a nowcast or an ensemble of nowcasts from a NetCDF file conforming
-    to the CF 1.7 specification.
-
-    If an error occurs during the import, the corresponding error message
-    is shown, and None is returned.
+    Read forecast NetCDF through the compatibility CF importer.
 
     Parameters
     ----------
-    filename: str
-        Name of the file to import.
-    dtype: str
-        Data-type to which the precipitation variable is cast. The other
-        variables and coordinates are left unchanged.
-        Valid values:  "float32", "float64", "single", and "double".
-    fillna: float or np.nan, optional
-        Value used to replace missing (non-finite) precipitation values.
-        Defaults to np.nan, meaning that missing values are kept as NaN.
-    onerror: str
-        Define the behavior if an exception is raised during the import.
-        - "warn": Print an error message and return None
-        - "raise": Raise an exception
+    filename : str or pathlib.Path
+        Path to the NetCDF file.
+    dtype : str or numpy.dtype, optional
+        Physical output precision: float32/'single' or float64/'double'. Default
+        is 'double'.
+    fillna : float, optional
+        Finite replacement for missing values, or NaN to retain missing values.
+        Default is NaN.
+    onerror : {'warn', 'raise'}, optional
+        Warn and return None, or propagate import errors. Default is
+        warn.
+    **kwargs : dict
+        Options forwarded to pysteps.io.netcdf_cf.import_netcdf_cf, including
+        variable, group, load, metadata, and legacy. Here legacy defaults to
+        True.
 
     Returns
     -------
-    out: xarray.Dataset or None
-        Dataset containing the nowcast, as read from the file. None if the
-        import failed and onerror="warn".
-    """
-    if dtype not in _ACCEPTED_PRECISIONS:
-        raise ValueError(
-            "The selected precision does not correspond to a valid value. "
-            "The accepted values are: " + str(_ACCEPTED_PRECISIONS)
-        )
+    out : xarray.Dataset or None
+        Dataset on success, or None after an error with
+        onerror="warn".
 
-    onerror = onerror.lower()
-    if onerror not in ["warn", "raise"]:
+    Notes
+    -----
+    Supply missing scientific definitions through metadata. A finite-fill view
+    carries a linked validity mask that the CF exporter restores before validation.
+    Legacy arrays without physical metadata retain their original dimensions and
+    carry no inferred units, temporal support or CRS. dtype and fillna apply to
+    the selected precipitation field. With load=False, the caller must close
+    the dataset. Invalid onerror or dtype values always raise ValueError.
+    """
+    import warnings
+
+    from pysteps.io.netcdf_cf import _float_dtype, _read_netcdf
+
+    if not isinstance(onerror, str) or onerror.lower() not in ("warn", "raise"):
         raise ValueError("'onerror' keyword must be 'warn' or 'raise'.")
 
+    dtype = _float_dtype(dtype)
     try:
-        dataset = xr.open_dataset(filename)
-        precip_var = _find_precip_variable(dataset)
-        dataset.attrs["precip_var"] = precip_var
-    except Exception as er:
-        if onerror == "warn":
-            print("There was an error processing the file", er)
-            return None
-        else:
-            raise er
-
-    if fillna is not np.nan:
-        attrs = dataset[precip_var].attrs
-        dataset[precip_var] = dataset[precip_var].where(
-            np.isfinite(dataset[precip_var]), fillna
+        kwargs.setdefault("legacy", True)
+        return _read_netcdf(
+            filename, dtype=dtype, fillna=fillna, nowcast_compat=True, **kwargs
         )
-        dataset[precip_var].attrs = attrs
-
-    dataset[precip_var] = dataset[precip_var].astype(dtype)
-
-    return dataset
+    except Exception as error:
+        if onerror.lower() == "raise":
+            raise
+        warnings.warn(
+            f"There was an error processing {filename}: {error}",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        return None

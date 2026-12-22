@@ -2259,7 +2259,7 @@ requires-dist = [
     { name = "pyfftw", marker = "extra == 'optional'" },
     { name = "pygrib", marker = "extra == 'doc'" },
     { name = "pygrib", marker = "extra == 'pygrib'" },
-    { name = "pyproj" },
+    { name = "pyproj", specifier = ">=3.0" },
     { name = "pysteps-nwp-importers", marker = "extra == 'doc'", specifier = ">=2" },
     { name = "pywavelets", marker = "extra == 'optional'" },
     { name = "rasterio", marker = "extra == 'optional'" },
@@ -2275,7 +2275,7 @@ requires-dist = [
     { name = "sphinx-gallery", marker = "extra == 'doc'" },
     { name = "sphinxcontrib-bibtex", marker = "extra == 'doc'" },
     { name = "wheel", marker = "extra == 'gdal'" },
-    { name = "xarray" },
+    { name = "xarray", specifier = ">=2025.1.2" },
 ]
 provides-extras = ["optional", "pygrib", "gdal", "doc"]
 
