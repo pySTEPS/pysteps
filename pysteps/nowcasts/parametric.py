@@ -21,7 +21,11 @@ from scipy.ndimage import gaussian_filter
 from pysteps import motion
 from pysteps.cascade.bandpass_filters import filter_gaussian
 from pysteps.cascade.decomposition import decomposition_fft, recompose_fft
-from pysteps.noise.parametric import generate_calibrated_field, GENERATOR_ID
+from pysteps.noise.parametric import (
+    GENERATOR_ID,
+    SPECTRAL_BIAS,
+    generate_calibrated_field,
+)
 from pysteps.postprocessing.probmatching import match_rainfall_distribution
 from pysteps.timeseries.autoregression import estimate_ar_params_yw
 from pysteps.timeseries.parametric import (
@@ -30,7 +34,11 @@ from pysteps.timeseries.parametric import (
     lagrangian_autocorrelation,
     model_cascade_correlations,
 )
-from pysteps.utils.spectral import fit_power_law_spectrum, rapsd_logarithmic
+from pysteps.utils.spectral import (
+    SPECTRAL_CONVENTION,
+    fit_power_law_spectrum,
+    rapsd_logarithmic,
+)
 from pysteps.utils.statistics import compute_field_statistics
 from pysteps.utils.transformation import dB_transform
 from pysteps.xarray_helpers import convert_output_to_xarray_dataset
@@ -48,7 +56,7 @@ _MOTION_DEFAULTS = dict(
     decl_scale=8,
 )
 _NOISE_DEFAULTS = dict(
-    spectral_bias=-0.5,
+    spectral_bias=SPECTRAL_BIAS,
     low_war_threshold=0.1,
     max_attempts=5,
     distance_threshold=1.0,
@@ -135,10 +143,10 @@ def _estimation_settings(settings, threshold, n_levels):
     if settings["correlation_time_bounds"][0] <= 0:
         raise ValueError("correlation_time_bounds must be positive")
     if (
-        settings["beta_2_min"]
-        > settings["beta_1_bounds"][0] - settings["minimum_beta_gap"]
+        settings["beta_2_max"]
+        < settings["beta_1_bounds"][1] + settings["minimum_beta_gap"]
     ):
-        raise ValueError("beta_2_min and beta_1_bounds cannot satisfy minimum_beta_gap")
+        raise ValueError("beta_2_max and beta_1_bounds cannot satisfy minimum_beta_gap")
     levels = np.asarray(settings["reference_levels"])
     if (
         levels.ndim != 1
@@ -200,11 +208,11 @@ def _decompose(field, bp_filter):
 
 
 def _generation_parameters(statistics, spectrum, reference_time, settings):
-    """Select intensity parameters and constrain slopes and persistence.
+    """Select intensity parameters and constrain exponents and persistence.
 
     Prefer fitted Normal parameters when close to the wet-pixel sample moments.
-    For low rain fractions, replace both spectral slopes and reference time
-    together. Apply the slope and time bounds afterwards, retaining the raw
+    For low rain fractions, replace both spectral exponents and reference time
+    together. Apply the exponent and time bounds afterwards, retaining the raw
     estimates and each selection in the returned audit dictionary.
     """
     mu, sigma = statistics["ordinary_mean"], statistics["ordinary_stdev"]
@@ -249,8 +257,8 @@ def _generation_parameters(statistics, spectrum, reference_time, settings):
     selected["beta_2"] = float(
         np.clip(
             selected["beta_2"],
-            settings["beta_2_min"],
-            selected["beta_1"] - settings["minimum_beta_gap"],
+            selected["beta_1"] + settings["minimum_beta_gap"],
+            settings["beta_2_max"],
         )
     )
     selected["reference_time"] = float(
@@ -294,7 +302,7 @@ def _advance(
         Two normalized cascade decompositions, newest first. Each contains
         cascade_levels with shape (level, y, x). Histories are not modified.
     parameters: mapping
-        Selected rain fraction, Normal intensity parameters, and spectral slopes.
+        Selected rain fraction, Normal intensity parameters, and spectral exponents.
     phi: ndarray
         Array of shape (level, 3): lag-1 coefficient, lag-2 coefficient, and
         innovation coefficient returned by estimate_ar_params_yw.
@@ -678,13 +686,13 @@ def forecast(
     reference_levels=(0,),
     reference_time=None,
     moment_distance_limit=0.5,
-    beta_1_bounds=(-3.9, float(np.nextafter(-1.25, -np.inf))),
-    beta_2_min=-4.0,
+    beta_1_bounds=(float(np.nextafter(1.25, np.inf)), 3.9),
+    beta_2_max=4.0,
     minimum_beta_gap=0.1,
     correlation_time_bounds=(60.0, 720.0),
     low_rain_fraction=0.05,
-    fallback_beta_1=-1.45,
-    fallback_beta_2=-3.253958088759979,
+    fallback_beta_1=1.45,
+    fallback_beta_2=3.253958088759979,
     fallback_reference_time=330.61752959848894,
     temporal_fallback=None,
     noise_kwargs=None,
@@ -749,20 +757,20 @@ def forecast(
         normalized by the sample standard deviation (0.5). Use the fitted
         moments only when valid and within this limit.
     beta_1_bounds: tuple of float, optional
-        Lower and upper bounds for the large-scale spectral slope, default
-        (-3.9, just below -1.25).
-    beta_2_min: float, optional
-        Lower bound for the small-scale spectral slope (-4.0).
+        Lower and upper bounds for the large-scale spectral exponent, default
+        (just above 1.25, 3.9).
+    beta_2_max: float, optional
+        Upper bound for the small-scale spectral exponent (4.0).
     minimum_beta_gap: float, optional
-        Minimum separation enforcing beta_2 <= beta_1 - gap (0.1).
+        Minimum separation enforcing beta_2 >= beta_1 + gap (0.1).
     correlation_time_bounds: tuple of float, optional
         Lower and upper reference-time bounds in minutes, default (60, 720).
     low_rain_fraction: float, optional
-        Rain fraction below which both slopes and reference time are replaced
+        Rain fraction below which both exponents and reference time are replaced
         by the fallback values (0.05). Set to zero to disable replacement.
     fallback_beta_1, fallback_beta_2: float, optional
-        Low-coverage spectral slope replacements, default -1.45 and
-        -3.253958088759979. The small-scale value is an Auckland rainfall
+        Low-coverage spectral exponent replacements, default 1.45 and
+        3.253958088759979. The small-scale value is an Auckland rainfall
         archive median; see :doc:`/user_guide/parametric_nowcast`.
     fallback_reference_time: float, optional
         Low-coverage reference-time replacement in minutes
@@ -773,7 +781,7 @@ def forecast(
         reference time is invalid, use tzero*(wavelength/lzero)**temporal_exponent
         to construct all model correlations. Complete input grids and valid
         marginal/spatial estimates remain required. This mode disables the
-        combined low-rain-fraction slope and reference-time replacement. Cannot
+        combined low-rain-fraction exponent and reference-time replacement. Cannot
         be combined with an explicit reference_time override.
     noise_kwargs: dict, optional
         Calibration controls for generate_calibrated_field; nbins and eps also
@@ -803,6 +811,9 @@ def forecast(
 
     Notes
     -----
+    See :ref:`parametric-forecast-paper` for the equations and paper symbols
+    corresponding to the arguments and diagnostics.
+
     Fixed statistical parameters and motion are used throughout the forecast.
     The two previous cascade states are advected to the forecast time before
     adding normalized random innovations. Distribution matching, boundary taper,
@@ -850,7 +861,7 @@ def forecast(
             reference_time=reference_time,
             moment_distance_limit=moment_distance_limit,
             beta_1_bounds=beta_1_bounds,
-            beta_2_min=beta_2_min,
+            beta_2_max=beta_2_max,
             minimum_beta_gap=minimum_beta_gap,
             correlation_time_bounds=correlation_time_bounds,
             low_rain_fraction=low_rain_fraction,
@@ -903,6 +914,7 @@ def forecast(
     diagnostics = dict(
         method="parametric",
         generator=GENERATOR_ID,
+        spectral_convention=SPECTRAL_CONVENTION,
         settings=deepcopy(settings),
         motion_source="supplied" if velocity is not None else "lucaskanade",
         seed=seed_information,
@@ -1098,12 +1110,13 @@ def simulate(
         Positive number of intervals to simulate (default 1). The first output
         is one observation interval after the newest initial field.
     parameters: mapping
-        Exactly five finite real values: beta_1 and beta_2 are signed spectral
-        slopes; rain_fraction lies in [0, 1]; mean_db and positive stdev_db are
+        beta_1 and beta_2 are the spectral exponents in ``P(f) ~ f**(-beta)``.
+        rain_fraction lies in [0, 1]. mean_db and positive stdev_db are
         the Normal location and scale in dBR. These describe the generation
         targets, not necessarily the initial fields' sample statistics. Values
         are copied and held fixed, without estimation, clipping, or regional
         replacements.
+        A forecast parameter mapping may also contain its matching reference_time.
     reference_time: float
         Positive correlation time in minutes at reference_wavelength. This is
         the one-sided discrete AR(2) autocorrelation sum including lag zero,
@@ -1217,6 +1230,11 @@ def simulate(
     if not isinstance(parameters, Mapping):
         raise ValueError("parameters must be a mapping")
     names = ("beta_1", "beta_2", "rain_fraction", "mean_db", "stdev_db")
+    # forecast() includes the temporal reference alongside the five rainfall targets.
+    if "reference_time" in parameters:
+        if _finite("reference_time", parameters["reference_time"]) != reference_time:
+            raise ValueError("reference_time must agree with the value in parameters")
+        parameters = {k: v for k, v in parameters.items() if k != "reference_time"}
     if set(parameters) != set(names):
         raise ValueError(f"parameters must contain exactly {', '.join(names)}")
     parameters = {name: _finite(name, parameters[name]) for name in names}
@@ -1271,6 +1289,7 @@ def simulate(
     diagnostics = dict(
         method="parametric_simulation",
         generator=GENERATOR_ID,
+        spectral_convention=SPECTRAL_CONVENTION,
         status="dry_target" if parameters["rain_fraction"] == 0 else "ok",
         settings=deepcopy(settings),
         parameter_source="supplied",

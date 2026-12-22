@@ -22,6 +22,9 @@ import numpy as np
 from . import arrays
 
 
+SPECTRAL_CONVENTION = "P(f) proportional to f**(-beta)"
+
+
 def rapsd_logarithmic(field, min_stdev=0.1):
     """Compute a standardized field's radial spectrum in logarithmic bins.
 
@@ -95,7 +98,7 @@ def rapsd_logarithmic(field, min_stdev=0.1):
 def fit_power_law_spectrum(
     frequency, power, scale_break=None, skip_bins=2, max_frequency=10 ** (-0.4)
 ):
-    """Fit signed spectral slopes, optionally at a prescribed wavelength break.
+    """Estimate spectral exponents, optionally at a prescribed wavelength break.
 
     Parameters
     ----------
@@ -116,7 +119,8 @@ def fit_power_law_spectrum(
     -------
     result: dict
         ``beta_1``, ``beta_2``, ``c1``, ``c2``, and ``scale_break`` describe
-        10*log10(power) = beta*10*log10(frequency) + c. Slopes are signed.
+        ``10*log10(power) = c - beta*10*log10(frequency)``. A rising spectrum
+        gives a negative beta.
         ``status``, ``n_samples``, and ``rmse_db`` describe the fit. Unavailable
         coefficients are NaN; beta_2 and c2 are None for a single-slope model.
 
@@ -151,6 +155,7 @@ def fit_power_law_spectrum(
     selected &= power > 0
     x, y = 10 * np.log10(frequency[selected]), 10 * np.log10(power[selected])
     result = dict(
+        spectral_convention=SPECTRAL_CONVENTION,
         beta_1=np.nan,
         beta_2=np.nan if scale_break is not None else None,
         c1=np.nan,
@@ -162,16 +167,16 @@ def fit_power_law_spectrum(
     )
     if scale_break is None:
 
-        def model(x, beta, intercept):
-            return beta * x + intercept
+        def model(x, slope, intercept):
+            return slope * x + intercept
 
         design = np.column_stack([x, np.ones(x.size)])
     else:
         breakpoint = 10 * np.log10(1 / scale_break)
 
-        def model(x, beta_1, beta_2, c1):
-            c2 = (beta_1 - beta_2) * breakpoint + c1
-            return np.where(x <= breakpoint, beta_1 * x + c1, beta_2 * x + c2)
+        def model(x, slope_1, slope_2, c1):
+            c2 = (slope_1 - slope_2) * breakpoint + c1
+            return np.where(x <= breakpoint, slope_1 * x + c1, slope_2 * x + c2)
 
         # This basis fits both slopes and a shared intercept while enforcing
         # continuity at the fixed breakpoint.
@@ -191,10 +196,10 @@ def fit_power_law_spectrum(
     if not np.isfinite(fitted).all():
         result["status"] = "linear_solver_failed"
         return result
-    result.update(beta_1=float(fitted[0]), c1=float(fitted[-1]), status="ok")
+    result.update(beta_1=-float(fitted[0]), c1=float(fitted[-1]), status="ok")
     if scale_break is not None:
         result.update(
-            beta_2=float(fitted[1]),
+            beta_2=-float(fitted[1]),
             c2=float((fitted[0] - fitted[1]) * breakpoint + fitted[2]),
         )
     result["rmse_db"] = float(np.sqrt(np.mean((model(x, *fitted) - y) ** 2)))

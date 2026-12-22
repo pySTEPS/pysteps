@@ -14,7 +14,7 @@ from pysteps.postprocessing.probmatching import match_rainfall_distribution
 
 def _parameters(rain_fraction=0.08):
     return dict(
-        beta_1=-2.4, beta_2=-3.1, rain_fraction=rain_fraction, mean_db=6.0, stdev_db=3.5
+        beta_1=2.4, beta_2=3.1, rain_fraction=rain_fraction, mean_db=6.0, stdev_db=3.5
     )
 
 
@@ -22,6 +22,13 @@ def _parameters(rain_fraction=0.08):
 def reference():
     root = Path(__file__).parent / "data/calibrated_generator_reference"
     metadata = json.loads(root.with_suffix(".json").read_text())
+    # The frozen source fixtures record signed log-log slopes.
+    for case in metadata["cases"]:
+        for key in ("beta_1", "beta_2"):
+            case["parameters"][key] *= -1
+            case["diagnostics"]["estimated_" + key] *= -1
+        if "spectral_bias" in case["settings"]:
+            case["settings"]["spectral_bias"] *= -1
     with np.load(root.with_suffix(".npz")) as stored:
         arrays = {name: stored[name] for name in stored.files}
     return metadata, arrays
@@ -71,7 +78,7 @@ def test_shared_mapping_matches_post_ar_source(reference):
 @pytest.mark.parametrize("shape", [(64, 48), (48, 64), (63, 37)])
 def test_filter_uses_half_power_exponents_and_physical_units(shape):
     spacing = 0.5
-    beta_1, beta_2, wavelength = -2.0, -3.5, 10.0
+    beta_1, beta_2, wavelength = 2.0, 3.5, 10.0
     filt = parametric.power_law_filter(shape, beta_1, beta_2, spacing, wavelength)
     fy = np.fft.fftfreq(shape[0], spacing)
     fx = np.fft.fftfreq(shape[1], spacing)
@@ -80,9 +87,9 @@ def test_filter_uses_half_power_exponents_and_physical_units(shape):
     for y, x in [(0, 1), (1, 0), (shape[0] // 2, shape[1] // 2)]:
         f = radius[y, x]
         expected_power = (
-            (f / reference) ** beta_1
+            (f / reference) ** -beta_1
             if f < 1 / wavelength
-            else ((1 / wavelength / reference) ** beta_1 * (f * wavelength) ** beta_2)
+            else ((1 / wavelength / reference) ** -beta_1 * (f * wavelength) ** -beta_2)
         )
         assert filt[y, x] ** 2 == pytest.approx(expected_power, rel=1e-13)
     assert filt[0, 0] == 1 and np.isfinite(filt).all()
@@ -124,7 +131,7 @@ def test_marginal_quantile_bounds_and_approximate_statistics():
 
 
 def test_first_acceptable_candidate_and_weighted_distance(monkeypatch):
-    estimates = iter([(-1.5, -2.2), (-2.3, -3), (-2.4, -3.1)])
+    estimates = iter([(1.5, 2.2), (2.3, 3), (2.4, 3.1)])
     monkeypatch.setattr(parametric, "_estimate_beta", lambda *_: next(estimates))
     _, diagnostics = parametric.generate_calibrated_field(
         (32, 32), _parameters(0.1), 1, 20, 0, seed=4, return_diagnostics=True
@@ -137,8 +144,8 @@ def test_first_acceptable_candidate_and_weighted_distance(monkeypatch):
 
 
 def test_distance_tolerance_is_inclusive(monkeypatch):
-    parameters = dict(_parameters(0.1), beta_1=-2, beta_2=-3)
-    monkeypatch.setattr(parametric, "_estimate_beta", lambda *_: (-1, -3))
+    parameters = dict(_parameters(0.1), beta_1=2, beta_2=3)
+    monkeypatch.setattr(parametric, "_estimate_beta", lambda *_: (1, 3))
     _, diagnostics = parametric.generate_calibrated_field(
         (32, 32),
         parameters,
@@ -155,7 +162,7 @@ def test_distance_tolerance_is_inclusive(monkeypatch):
 
 
 def test_best_candidate_after_attempt_limit(monkeypatch):
-    estimates = iter([(-1, -2), (-2, -2.8), (-2.2, -2.9), (-1.8, -2.5), (-1.2, -2.1)])
+    estimates = iter([(1, 2), (2, 2.8), (2.2, 2.9), (1.8, 2.5), (1.2, 2.1)])
     monkeypatch.setattr(parametric, "_estimate_beta", lambda *_: next(estimates))
     _, diagnostics = parametric.generate_calibrated_field(
         (32, 32),
@@ -176,7 +183,7 @@ def test_best_candidate_after_attempt_limit(monkeypatch):
 
 
 def test_best_candidate_retains_first_tie(monkeypatch):
-    monkeypatch.setattr(parametric, "_estimate_beta", lambda *_: (-2, -3))
+    monkeypatch.setattr(parametric, "_estimate_beta", lambda *_: (2, 3))
     _, diagnostics = parametric.generate_calibrated_field(
         (32, 32),
         _parameters(),
@@ -215,7 +222,7 @@ def test_numerical_spectrum_failure_is_reported(monkeypatch):
 
 
 def test_higher_fraction_uses_one_candidate(monkeypatch):
-    monkeypatch.setattr(parametric, "_estimate_beta", lambda *_: (-1, -2))
+    monkeypatch.setattr(parametric, "_estimate_beta", lambda *_: (1, 2))
     _, diagnostics = parametric.generate_calibrated_field(
         (32, 32),
         _parameters(0.1001),
@@ -246,7 +253,7 @@ def test_parameters_seed_stream_and_calibration_controls():
     assert parameters == original
     assert diagnostics["calibrated_parameters"]["mean_db"] == parameters["mean_db"]
     assert diagnostics["calibrated_parameters"]["stdev_db"] == parameters["stdev_db"]
-    assert diagnostics["calibrated_parameters"]["beta_1"] == parameters["beta_1"] - 0.5
+    assert diagnostics["calibrated_parameters"]["beta_1"] == parameters["beta_1"] + 0.5
     rng = np.random.default_rng(7)
     a = parametric.generate_stochastic_field((64, 96), parameters, 1, 20, 0, rng=rng)
     b = parametric.generate_stochastic_field((64, 96), parameters, 1, 20, 0, rng=rng)
@@ -258,12 +265,12 @@ def test_parameters_seed_stream_and_calibration_controls():
         20,
         0,
         seed=0,
-        spectral_bias=-0.2,
+        spectral_bias=0.2,
         return_diagnostics=True,
     )
     assert (
         custom_diagnostics["calibrated_parameters"]["beta_1"]
-        == parameters["beta_1"] - 0.2
+        == parameters["beta_1"] + 0.2
     )
     assert not np.array_equal(first, custom)
 

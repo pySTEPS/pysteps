@@ -88,7 +88,7 @@ zerovalue = transformed_dataset[precip_var].attrs["zerovalue"]
 # Use its fitted parameters if they are close to the sample estimates;
 # otherwise, use the sample estimates. This is the selection used by the nowcast.
 #
-# Fit spectral slopes on either side of the prescribed 20 km break to describe
+# Fit spectral exponents on either side of the prescribed 20 km break to describe
 # spatial structure. Convert the break to pixels for this estimator.
 
 statistics = compute_field_statistics(observed, threshold, lower_truncation)
@@ -127,8 +127,8 @@ pprint(parameters)
 #
 # Generate three fields in dBR using separate seeds for repeatable results.
 # Matching rain intensities changes spatial structure, so the generator adjusts
-# the input spectral slopes and checks the resulting spectrum. Diagnostics
-# report whether each field is close enough to its target slopes.
+# the input spectral exponents and checks the resulting spectrum. Diagnostics
+# report whether each field is close enough to its target exponents.
 #
 # Also generate a field without the correction to compare the spectra later.
 # It uses the first calibrated run's initial seed, although retries may make

@@ -91,6 +91,9 @@ def _forecast_array(rain, velocity=None, timesteps=1, **kwargs):
 def reference():
     folder = Path(__file__).parent / "data"
     metadata = json.loads((folder / "parametric_nowcast_reference.json").read_text())
+    for case in metadata["cases"]:
+        for key in ("beta_1", "beta_2"):
+            case["parameters"][key] *= -1  # Archived fields store slopes.
     with np.load(folder / "parametric_nowcast_reference.npz") as arrays:
         yield metadata, {k: arrays[k].copy() for k in arrays.files}
 
@@ -477,13 +480,13 @@ def test_explicit_estimation_settings_are_retained():
         reference_levels=(0, 1, 2),
         reference_time=250,
         moment_distance_limit=0.6,
-        beta_1_bounds=(-3.8, -1.3),
-        beta_2_min=-4.2,
+        beta_1_bounds=(1.3, 3.8),
+        beta_2_max=4.2,
         minimum_beta_gap=0.2,
         correlation_time_bounds=(50, 800),
         low_rain_fraction=0.04,
-        fallback_beta_1=-1.5,
-        fallback_beta_2=-3.2,
+        fallback_beta_1=1.5,
+        fallback_beta_2=3.2,
         fallback_reference_time=320,
     )
     original = deepcopy(options)
@@ -514,7 +517,7 @@ def test_safeguards_moment_selection_and_joint_bounds():
         latent_stdev=3,
         rain_fraction=0.3,
     )
-    spectrum = dict(beta_1=-1, beta_2=-1)
+    spectrum = dict(beta_1=1, beta_2=1)
     _, diagnostics = _forecast_array(
         np.zeros((3, 8, 8)), n_ens_members=1, return_diagnostics=True
     )
@@ -524,9 +527,13 @@ def test_safeguards_moment_selection_and_joint_bounds():
     )
     assert audit["moment_source"] == "ordinary" and audit["moment_reason"] == "distance"
     assert parameters["reference_time"] == 60
-    assert parameters["beta_1"] < -1.25
-    assert parameters["beta_2"] <= parameters["beta_1"] - 0.1
-    assert spectrum == dict(beta_1=-1, beta_2=-1)
+    assert parameters["beta_1"] == np.nextafter(1.25, np.inf)
+    assert parameters["beta_2"] == parameters["beta_1"] + 0.1
+    assert spectrum == dict(beta_1=1, beta_2=1)
+    capped, _ = parametric._generation_parameters(
+        statistics, dict(beta_1=5, beta_2=6), 200, settings
+    )
+    assert (capped["beta_1"], capped["beta_2"]) == (3.9, 4.0)
     statistics["latent_mean"] = np.nan
     _, audit = parametric._generation_parameters(statistics, spectrum, 200, settings)
     assert audit["moment_reason"] == "invalid_latent"

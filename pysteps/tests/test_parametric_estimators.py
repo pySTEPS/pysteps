@@ -83,7 +83,10 @@ def test_source_spectrum_parity(reference):
                 if expected[name] is None:
                     assert estimated[name] is None
                 else:
-                    assert estimated[name] == pytest.approx(expected[name], abs=3e-5)
+                    assert estimated[name] == pytest.approx(
+                        -expected[name] if name.startswith("beta_") else expected[name],
+                        abs=3e-5,
+                    )
 
 
 def test_source_temporal_and_paper_reference_parity(reference):
@@ -146,11 +149,19 @@ def test_exact_continuous_power_law_recovery():
     )
     result = fit_power_law_spectrum(frequency, power, scale_break=20)
     assert result["status"] == "ok"
-    assert_allclose([result["beta_1"], result["beta_2"]], [-2, -3.5], atol=1e-7)
+    assert_allclose([result["beta_1"], result["beta_2"]], [2, 3.5], atol=1e-7)
     assert result["rmse_db"] < 1e-7
-    assert result["c1"] + result["beta_1"] * 10 * np.log10(breakpoint) == pytest.approx(
-        result["c2"] + result["beta_2"] * 10 * np.log10(breakpoint)
+    assert result["c1"] - result["beta_1"] * 10 * np.log10(breakpoint) == pytest.approx(
+        result["c2"] - result["beta_2"] * 10 * np.log10(breakpoint)
     )
+
+
+@pytest.mark.parametrize("slope", [-2.0, 1.0])
+def test_single_log_slope_returns_negative_gradient(slope):
+    frequency = np.geomspace(0.01, 0.3, 32)
+    fit = fit_power_law_spectrum(frequency, frequency**slope)
+    assert fit["beta_1"] == pytest.approx(-slope)
+    assert fit["beta_2"] is None
 
 
 def test_unavailable_spectral_fits_are_explicit():

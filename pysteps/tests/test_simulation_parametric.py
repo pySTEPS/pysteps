@@ -63,7 +63,7 @@ def initial():
 @pytest.fixture
 def targets():
     """Return generation targets distinct from the history's sample statistics."""
-    return dict(beta_1=-2.4, beta_2=-3.1, rain_fraction=0.2, mean_db=6.0, stdev_db=3.0)
+    return dict(beta_1=2.4, beta_2=3.1, rain_fraction=0.2, mean_db=6.0, stdev_db=3.0)
 
 
 def _simulate(initial, targets, **kwargs):
@@ -132,8 +132,8 @@ def test_simulation_does_not_estimate_or_replace_parameters(
         monkeypatch.setattr(parametric, name, forbidden)
     monkeypatch.setattr(parametric.motion, "get_method", forbidden)
     initial.rain.values.fill(0)
-    # These valid supplied slopes violate the forecast's regional selection bounds.
-    targets.update(beta_1=-1.0, beta_2=-0.7, rain_fraction=0.04)
+    # These valid supplied exponents violate the forecast's regional selection bounds.
+    targets.update(beta_1=1.0, beta_2=0.7, rain_fraction=0.04)
     output, diagnostics = _simulate(initial, targets, reference_time=1200)
     assert diagnostics["parameters"] == targets
     assert diagnostics["settings"]["reference_time_minutes"] == 1200
@@ -172,13 +172,9 @@ def test_simulation_matches_forecast_with_identical_parameters():
         seed=case["seed"],
         return_diagnostics=True,
     )
-    targets = {
-        name: diagnostics["parameters"][name]
-        for name in ("beta_1", "beta_2", "rain_fraction", "mean_db", "stdev_db")
-    }
     simulation, supplied = _simulate(
         history,
-        targets,
+        diagnostics["parameters"],
         seed=case["seed"],
         min_rain_fraction=0.025,
         reference_time=diagnostics["parameters"]["reference_time"],
@@ -273,6 +269,7 @@ def test_invalid_simulation_settings(initial, targets, name, value):
         dict(mean_db=np.nan),
         dict(beta_1=1j),
         dict(unknown=1),
+        dict(reference_time=401),
     ],
 )
 def test_invalid_simulation_targets(initial, targets, change):
@@ -304,6 +301,12 @@ def test_simulation_example_end_to_end_parameter_recovery():
         ).read_text()
     )
     case, expected = reference["case"], reference["expected"]
+    # Convert the frozen signed-slope inputs and recovered statistics at read time.
+    for key in ("beta_1", "beta_2"):
+        case["parameters"][key] *= -1
+        column = expected["field_parameter_names"].index(key)
+        for row in expected["field_parameters"]:
+            row[column] *= -1
     shape = tuple(case["shape"])
     threshold_db = 10 * np.log10(case["rain_threshold"])
     interval = np.timedelta64(round(case["timestep_minutes"] * 60), "s")

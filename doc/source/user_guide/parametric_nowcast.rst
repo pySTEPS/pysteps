@@ -10,12 +10,90 @@ use :func:`pysteps.nowcasts.parametric.simulate` instead. Both interfaces share
 the same numerical evolution.
 
 The method describes rainfall using the fraction of rainy pixels, the
-rain-intensity distribution, spectral slopes describing spatial structure, and
+rain-intensity distribution, spectral exponents describing spatial structure, and
 correlation times describing persistence at different spatial scales. It holds
 these statistics and motion fixed while individual rainfall patterns evolve.
 Rain intensity is modelled in dBR, defined as ``10*log10(R)`` for rain rate R in
 mm/h. A cascade separates this transformed field into bands of spatial scales;
 each band evolves with a second-order autoregressive, or AR(2), model.
+
+.. _parametric-forecast-paper:
+
+From forecast arguments to the paper
+------------------------------------
+
+Figure 1 in Alan Seed's :download:`A parametric approach to generating ensemble rainfall nowcasts (PDF) <parametric/parametric_advection_nowcasts.pdf>`
+shows one forecast step. Table 3 defines the model quantities. To inspect the
+values for a particular forecast, pass ``return_diagnostics=True``. In the table
+below, ``statistics`` and ``parameters`` are keys in the returned diagnostics
+dictionary. The former contains estimates from the newest observation and the
+latter contains the values selected for generation.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 25 45
+
+   * - Argument or diagnostic
+     - Paper reference
+     - Meaning in pySTEPS
+   * - ``dataset``, ``rain_threshold``, ``zerovalue``
+     - Eq. (1), :math:`R(x)` and :math:`X(x)`
+     - Input rain rate is in mm/h. Pixels at or above the threshold are
+       transformed to dBR. Drier pixels receive ``zerovalue`` in dBR.
+       ``statistics["rain_fraction"]`` is the wet fraction :math:`f` in Table 3.
+   * - ``lower_truncation``, ``moment_distance_limit``
+     - Appendix A, :math:`c, \mu, \sigma`
+     - The fit uses cutoff :math:`c` in dBR. Inspect ``statistics["latent_mean"]``
+       and ``statistics["latent_stdev"]`` for the fitted parent Normal. The
+       distance limit determines whether ``parameters["mean_db"]`` and
+       ``parameters["stdev_db"]`` use that fit or the ordinary wet-pixel moments.
+   * - ``kmperpixel``, ``n_cascade_levels``
+     - Table 3, :math:`L_p` and :math:`K`; Eq. (2)
+     - Pixel size in km and number of Gaussian bands in the decomposition.
+       ``wavelengths_km`` gives the nominal wavelength of each band.
+   * - ``scale_break``, ``parameters["beta_1"]``, ``parameters["beta_2"]``
+     - Table 3, :math:`L_b`; Eq. (3), :math:`\beta_1, \beta_2`
+     - The argument fixes the break wavelength in km. The forecast estimates
+       the large- and small-scale exponents in :math:`P(f) \propto f^{-\beta}`.
+       A fitted log–log slope of −1.90 gives an exponent of 1.90 in both
+       the paper and the API.
+   * - ``motion_kwargs``, ``timestep``
+     - Eqs. (4)–(5), :math:`A_{-\Delta t}`
+     - The operator advects the previous cascade states. The dataset supplies
+       the observation interval (in minutes for ``timestep``). It can also
+       supply displacements in pixels per interval. Otherwise ``motion_kwargs``
+       configures the Lucas–Kanade estimate.
+   * - ``observed_correlations``, ``observed_correlation_times_minutes``
+     - Eqs. (6) and (9), :math:`\rho_{k,1}, \rho_{k,2}, \tau_k`
+     - The three aligned observations give lag-one and lag-two correlations
+       for each band. The implementation uses the one-sided sum in Eq. (9)
+       to express persistence in minutes.
+   * - ``reference_time``, ``reference_levels``, ``temporal_exponent``
+     - Eq. (10), :math:`\tau_r, L_r, h`
+     - The reference time is in minutes at the largest cascade wavelength
+       (``wavelengths_km[0]``). The selected levels estimate that reference
+       time when the caller omits it. The exponent scales it to each wavelength.
+   * - ``alpha``, ``model_correlations``, ``ar_coefficients``
+     - Eq. (11), :math:`\alpha`; Eqs. (5)–(7)
+     - For each band, the forecast uses the target timescale and the lag-pair
+       power law to construct the model correlations. These give the two AR
+       coefficients and the innovation weight used to advance the band.
+   * - ``noise_kwargs``, ``generation``
+     - Fig. 1, calibrated stochastic field; Eq. (5), innovation term
+     - The settings control generation of a field with the target marginal
+       and spectrum. Its normalized bands supply the innovations.
+       ``generation[member][lead]`` records the calibration for that draw.
+   * - ``timesteps``, ``n_ens_members``
+     - Table 4, forecast steps and ensemble members
+     - Set the number of output intervals and independent member streams
+       for one forecast initialization.
+
+When comparing a run with the Auckland experiments, use the paper's settings
+explicitly. For example, Table 4 uses a 15 km spectral break and the paper fits
+:math:`h=0.77`; the API defaults are 20 km and 0.81. The paper's *Nowcast Engine*
+section also reports using observed lag correlations directly for those
+experiments. In ``forecast()``, the observed correlations estimate persistence
+and the model correlations drive the AR update.
 
 Nowcasting from observations
 ----------------------------
@@ -154,23 +232,29 @@ Key                         Default                  Meaning
 ``reference_levels``        ``(0,)``                 Levels used for reference time
 ``reference_time``          None                     Optional time prior, minutes
 ``moment_distance_limit``   0.5                      Latent/ordinary selection
-``beta_1_bounds``           (-3.9, just below -1.25) Large-scale slope bounds
-``beta_2_min``              -4.0                     Small-scale lower bound
-``minimum_beta_gap``        0.1                      beta_2 <= beta_1 - gap
+``beta_1_bounds``           (just above 1.25, 3.9)   Large-scale exponent bounds
+``beta_2_max``              4.0                      Small-scale upper bound
+``minimum_beta_gap``        0.1                      beta_2 >= beta_1 + gap
 ``correlation_time_bounds`` (60.0, 720.0)            Reference-time bounds, minutes
 ``low_rain_fraction``       0.05                     Regional fallback below this
-``fallback_beta_1``         -1.45                    Low-coverage slope replacement
-``fallback_beta_2``         -3.253958088759979       Regional median replacement
+``fallback_beta_1``         1.45                     Low-coverage exponent
+``fallback_beta_2``         3.253958088759979        Regional median replacement
 ``fallback_reference_time`` 330.61752959848894       Regional median, minutes
 =========================== ======================== ==============================
+
+For configurations saved with the earlier signed-slope convention, negate both
+beta values, both fallback betas, and any explicit ``spectral_bias``. Convert
+``beta_1_bounds=(a, b)`` to ``(-b, -a)`` and ``beta_2_min=m`` to ``beta_2_max=-m``.
+The minimum gap and calibration variances keep their values. New diagnostics
+record the definition under ``spectral_convention``.
 
 Ordinary wet-pixel moments and fitted parent-Normal moments are returned
 separately in diagnostics. The latent pair is selected only if finite, with
 positive scale, and within the configured normalized Euclidean distance of
 the ordinary pair. Otherwise the ordinary pair is used. Rain fraction and
 marginal moments are not clipped to a climatology. Below the low-coverage
-threshold, both slopes and reference time are replaced together before joint
-bounds are applied. The replacement small-scale slope and reference time are
+threshold, both exponents and reference time are replaced together before joint
+bounds are applied. The replacement small-scale exponent and reference time are
 medians from the Auckland archive; all three replacement values are configurable.
 
 The forecast estimates reference time from the largest cascade level by default.
@@ -183,7 +267,7 @@ persistence summaries rather than forecast-skill horizons. Nominal wavelengths
 come from the actual Gaussian filter. Scale-specific times at or below one
 timestep resolve to white noise, with the limitation recorded in diagnostics.
 
-``noise_kwargs`` accepts ``spectral_bias=-0.5``, ``low_war_threshold=0.1``,
+``noise_kwargs`` accepts ``spectral_bias=0.5``, ``low_war_threshold=0.1``,
 ``max_attempts=5``, ``distance_threshold=1.0``,
 ``beta_variances=(0.067738, 0.076405)``, ``nbins=500``, and ``eps=0.001``.
 The last two also control the post-AR marginal mapping. See
@@ -240,7 +324,7 @@ model. Diagnostics under ``temporal_selection`` record the selected source,
 reason, and configuration.
 
 Supplying ``temporal_fallback`` disables the combined low-rain-fraction
-replacement of both slopes and reference time, even when temporal fallback is
+replacement of both exponents and reference time, even when temporal fallback is
 not activated. Spatial estimates must therefore be available. Missing input,
 invalid motion, and unavailable marginal estimates remain errors. An activated
 fallback uses its configured time without clipping to
@@ -269,8 +353,8 @@ For an initial ``dataset`` prepared in this way::
     from pysteps.nowcasts.parametric import simulate
 
     parameters = {
-        "beta_1": -2.4,
-        "beta_2": -3.1,
+        "beta_1": 2.4,
+        "beta_2": 3.1,
         "rain_fraction": 0.2,
         "mean_db": 6.0,
         "stdev_db": 3.0,
@@ -289,10 +373,11 @@ For an initial ``dataset`` prepared in this way::
     )
 
 The five rainfall parameters are finite real scalars. ``rain_fraction`` must
-lie in [0, 1] and ``stdev_db`` must be positive. The two spectral slopes are
-signed; ``mean_db`` and ``stdev_db`` are Normal location and scale in dBR.
+lie in [0, 1] and ``stdev_db`` must be positive. The two spectral exponents describe how
+power varies with frequency. ``mean_db`` and ``stdev_db`` are Normal location and scale in dBR.
 These are generation targets, distinct from the initial fields' sample moments.
-The mapping must contain exactly these five keys. Values are held fixed without
+You can pass the forecast diagnostics parameter mapping directly when its
+reference time agrees with the explicit argument. Values are held fixed without
 moment selection, regional replacements, or clipping to estimation bounds.
 Spectral calibration still uses the configurable controls described in
 :doc:`calibrated_generator`.

@@ -51,7 +51,9 @@ deviation, and averages unscaled FFT power in logarithmic frequency bins. It dif
 :func:`pysteps.utils.spectral.rapsd`, which uses different binning and
 normalization. Its returned arrays contain linear frequencies in cycles per
 pixel and mean linear power per Fourier mode, not annulus-integrated energy.
-The fit uses signed slopes, an optional prescribed break, and a continuous
+The reported exponent is the negative of the fitted log–log slope. A slope of
+−2 gives ``beta_1=2``, and a rising spectrum gives a negative exponent.
+The fit uses an optional prescribed break, and a continuous
 piecewise-linear model in 10*log10 units. The two initial bins and frequencies
 at or above 10**(-0.4) cycles per pixel are excluded by default. The fixed-break
 model is linear in its coefficients and is solved by unweighted least squares.

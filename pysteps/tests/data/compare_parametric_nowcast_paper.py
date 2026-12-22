@@ -41,6 +41,8 @@ def fixed_parameter_forecast(rain, velocity, cfg, parameters, seed, n_members, n
         k: getattr(parameters, k)
         for k in ("beta_1", "beta_2", "rain_fraction", "mean_db", "stdev_db")
     }
+    for key in ("beta_1", "beta_2"):
+        target[key] *= -1  # Source parameters use signed slopes.
     phi = np.array(
         [
             estimate_ar_params_yw(pair)
@@ -87,7 +89,7 @@ def metrics(forecast, observations, velocity):
             db = 10 * np.log10(np.maximum(field, 1))
             db[~wet] = -0.1
             frequency, power = rapsd_logarithmic(db)
-            slopes = fit_power_law_spectrum(frequency, power, 20)
+            exponents = fit_power_law_spectrum(frequency, power, 20)
             history.append(parametric._decompose(db, bp)["cascade_levels"])
             correlations = lagrangian_autocorrelation(np.stack(history[-3:]), velocity)
             result.append(
@@ -96,8 +98,8 @@ def metrics(forecast, observations, velocity):
                     float(field.mean()),
                     float(db[wet].mean()) if wet.any() else np.nan,
                     float(db[wet].std()) if wet.any() else np.nan,
-                    slopes["beta_1"],
-                    slopes["beta_2"],
+                    exponents["beta_1"],
+                    exponents["beta_2"],
                     *correlations.ravel(),
                 ]
             )
@@ -207,9 +209,12 @@ def main():
             coupled = coupled_dataset[coupled_dataset.attrs["precip_var"]].values
             np.testing.assert_array_equal(velocity, diagnostics["velocity"])
             for key in ("beta_1", "beta_2", "rain_fraction", "mean_db", "stdev_db"):
+                expected = getattr(parameters, key)
+                if key.startswith("beta_"):
+                    expected = -expected
                 np.testing.assert_allclose(
                     diagnostics["parameters"][key],
-                    getattr(parameters, key),
+                    expected,
                     atol=1e-6,
                     rtol=0,
                 )
@@ -269,7 +274,7 @@ def main():
                     maximum_mean_rain_difference=finite_max(deltas[:, 1]),
                     maximum_wet_dbr_mean_difference=finite_max(deltas[:, 2]),
                     maximum_wet_dbr_stdev_difference=finite_max(deltas[:, 3]),
-                    maximum_spectral_slope_difference=finite_max(deltas[:, 4:6]),
+                    maximum_spectral_exponent_difference=finite_max(deltas[:, 4:6]),
                     maximum_lagrangian_correlation_difference=finite_max(deltas[:, 6:]),
                 )
             )

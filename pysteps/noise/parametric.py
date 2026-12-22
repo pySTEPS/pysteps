@@ -17,10 +17,14 @@ from collections.abc import Mapping
 import numpy as np
 
 from pysteps.postprocessing.probmatching import match_rainfall_distribution
-from pysteps.utils.spectral import fit_power_law_spectrum, rapsd_logarithmic
+from pysteps.utils.spectral import (
+    SPECTRAL_CONVENTION,
+    fit_power_law_spectrum,
+    rapsd_logarithmic,
+)
 
 GENERATOR_ID = "inverse_calibrated_v2"
-SPECTRAL_BIAS = -0.5
+SPECTRAL_BIAS = 0.5
 LOW_WAR_THRESHOLD = 0.1
 MAX_CALIBRATION_ATTEMPTS = 5
 SPECTRAL_DISTANCE_THRESHOLD = 1.0
@@ -76,15 +80,15 @@ def _random_generator(rng, seed):
 
 
 def power_law_filter(shape, beta_1, beta_2=None, kmperpixel=1.0, scale_break=None):
-    """Construct a full-FFT amplitude filter from signed power-spectrum slopes.
+    """Construct a full-FFT amplitude filter from power-spectrum exponents.
 
     Parameters
     ----------
     shape: tuple of int
         Output shape (y, x), each dimension positive.
     beta_1, beta_2: float
-        Signed power slopes, power proportional to frequency**beta. The second
-        slope is optional; provide beta_2 and scale_break together.
+        Power is proportional to ``frequency**(-beta)``. The second
+        exponent is optional; provide beta_2 and scale_break together.
     kmperpixel: float, optional
         Positive isotropic pixel spacing in km (default 1).
     scale_break: float, optional
@@ -94,8 +98,8 @@ def power_law_filter(shape, beta_1, beta_2=None, kmperpixel=1.0, scale_break=Non
     Returns
     -------
     filter: ndarray
-        Finite full-FFT amplitude filter of shape (y, x), using half the power
-        exponents. DC amplitude equals one. The reference frequency is the
+        Finite full-FFT amplitude filter of shape (y, x), using amplitude proportional to
+        ``frequency**(-beta/2)``. DC amplitude equals one. The reference frequency is the
         smallest nonzero frequency along the longer grid dimension.
     """
     shape = _shape(shape)
@@ -105,7 +109,7 @@ def power_law_filter(shape, beta_1, beta_2=None, kmperpixel=1.0, scale_break=Non
         raise ValueError("kmperpixel must be positive")
     if (beta_2 is None) != (scale_break is None):
         raise ValueError("provide beta_2 and scale_break together")
-    # Power is squared amplitude, so the filter uses half the power exponent.
+    # Power is squared amplitude, so the amplitude scales as frequency**(-beta/2).
     fy = np.fft.fftfreq(shape[0], d=spacing)
     fx = np.fft.fftfreq(shape[1], d=spacing)
     radius = np.sqrt(fy[:, None] ** 2 + fx[None, :] ** 2)
@@ -114,7 +118,7 @@ def power_law_filter(shape, beta_1, beta_2=None, kmperpixel=1.0, scale_break=Non
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
         if beta_2 is None:
             selected = radius > 0
-            result[selected] = (radius[selected] / reference) ** (beta_1 / 2)
+            result[selected] = (radius[selected] / reference) ** (-beta_1 / 2)
         else:
             beta_2 = _finite("beta_2", beta_2)
             scale_break = _finite("scale_break", scale_break)
@@ -122,10 +126,10 @@ def power_law_filter(shape, beta_1, beta_2=None, kmperpixel=1.0, scale_break=Non
                 raise ValueError("scale_break must be positive")
             breakpoint = 1 / scale_break
             low = radius < breakpoint
-            result[low] = (radius[low] / reference) ** (beta_1 / 2)
-            result[~low] = (breakpoint / reference) ** (beta_1 / 2) * (
+            result[low] = (radius[low] / reference) ** (-beta_1 / 2)
+            result[~low] = (breakpoint / reference) ** (-beta_1 / 2) * (
                 radius[~low] / breakpoint
-            ) ** (beta_2 / 2)
+            ) ** (-beta_2 / 2)
         result[radius == 0] = 1.0
     if not np.isfinite(result).all():
         raise ValueError("parameters produce a nonfinite spectral filter")
@@ -229,7 +233,7 @@ def generate_stochastic_field(
 
 
 def _estimate_beta(field, threshold, zerovalue, scale_break_pixels):
-    """Estimate two spectral slopes after replacing subthreshold values.
+    """Estimate two spectral exponents after replacing subthreshold values.
 
     Use a copy for assessment so the generated field retains its continuous
     values below threshold. The break wavelength is in pixels. Return two
@@ -284,7 +288,7 @@ def generate_calibrated_field(
     zerovalue: float, optional
         Dry value below threshold, default threshold-0.1.
     spectral_bias: float, optional
-        Additive correction to both input power slopes (default -0.5). The Normal
+        Additive correction to both input power exponents (default +0.5). The Normal
         location and scale are used as supplied.
     low_war_threshold: float, optional
         Fractions at or below this value permit retries (default 0.1).
@@ -308,7 +312,7 @@ def generate_calibrated_field(
     Returns
     -------
     field: ndarray
-        Selected float64 rainfall-marginal field, not standardized. Slopes are
+        Selected float64 rainfall-marginal field, not standardized. Exponents are
         assessed on a copy with values <= threshold replaced by zerovalue.
     diagnostics: dict, optional
         First in-tolerance candidate is selected. Otherwise use the closest
@@ -318,13 +322,13 @@ def generate_calibrated_field(
     Notes
     -----
     Distribution matching can change a filtered field's spectrum. The additive
-    slope correction compensates for this effect empirically; its default and
+    exponent correction compensates for this effect empirically; its default and
     the error variances may need calibration for other rainfall data.
     Calibration need not meet its tolerance; diagnostics report the outcome.
     A confirmed zero target returns dry output with zero attempts and no
     spectral-success claim. Invalid parameters or an unavailable
     positive-fraction marginal mapping raise errors.
-    This function does not perform moment selection or slope clipping.
+    This function does not perform moment selection or exponent clipping.
     """
     parameters = _parameters(parameters)
     shape = _shape(shape)
@@ -352,7 +356,7 @@ def generate_calibrated_field(
     zerovalue = (
         threshold - 0.1 if zerovalue is None else _finite("zerovalue", zerovalue)
     )
-    # Adjust input slopes before mapping, then assess against the original targets.
+    # Adjust input exponents before mapping, then assess against the original targets.
     calibrated = dict(
         parameters,
         beta_1=parameters["beta_1"] + spectral_bias,
@@ -381,6 +385,7 @@ def generate_calibrated_field(
         field, beta_1, beta_2, distance, selected = candidate
         diagnostics = dict(
             generator=GENERATOR_ID,
+            spectral_convention=SPECTRAL_CONVENTION,
             status=status,
             estimated_beta_1=beta_1,
             estimated_beta_2=beta_2,

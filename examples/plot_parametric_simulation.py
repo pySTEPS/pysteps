@@ -35,7 +35,7 @@ from pysteps.utils.transformation import dB_transform
 # ---------------------------------------
 #
 # Describe the rainy fraction and intensity distribution in dBR, where
-# dBR = 10*log10(rain rate in mm/h). The two spectral slopes describe spatial
+# dBR = 10*log10(rain rate in mm/h). The two spectral exponents describe spatial
 # variability on either side of the 20 km break. These parameters stay fixed;
 # the positions and intensities of individual rainfall features evolve.
 
@@ -46,8 +46,8 @@ n_cascade_levels = 6
 rain_threshold = 1.0  # mm/h
 scale_break = 20.0  # km
 parameters = dict(
-    beta_1=-2.4,
-    beta_2=-3.1,
+    beta_1=2.4,
+    beta_2=3.1,
     rain_fraction=0.2,
     mean_db=6.0,
     stdev_db=3.0,
@@ -179,7 +179,7 @@ simulated_rain = ensemble[ensemble.attrs["precip_var"]].isel(ens_number=0)
 # Estimate the fraction of rainy pixels and fit the parent Normal distribution
 # above 1.25 dBR. Its fitted location and scale can be compared with mean_db and
 # stdev_db. Ordinary wet-pixel moments describe the truncated sample and are
-# different quantities. Fit both spectral slopes with the prescribed break.
+# different quantities. Fit both spectral exponents with the prescribed break.
 
 threshold_db = 10 * np.log10(rain_threshold)
 lower_truncation = 1.25  # dBR, fitting cutoff distinct from the rain threshold
@@ -226,8 +226,8 @@ labels = (
     "Rain fraction",
     "Normal location (dBR)",
     "Normal scale (dBR)",
-    "Large-scale slope",
-    "Small-scale slope",
+    "Large-scale exponent",
+    "Small-scale exponent",
 )
 targets = [
     parameters[name]
@@ -254,20 +254,20 @@ for name, statuses in [
 # Assess noisy spectral estimates with Monte Carlo sampling
 # ---------------------------------------------------------
 #
-# A spectral slope fitted to one field can be noisy, especially at large scales
+# A spectral exponent fitted to one field can be noisy, especially at large scales
 # represented by few Fourier modes. Use a Monte Carlo comparison to assess the
 # spectral targets: generate independent initial fields and simulate independent
 # one-hour realizations with the same parameters.
 #
-# Average the fitted slopes over the twelve fields within each run, then report
+# Average the fitted exponents over the twelve fields within each run, then report
 # the mean, standard deviation, and 5th/95th percentiles across independent runs.
 # This treats each run as one replicate; its correlated frames are not separate
 # independent samples. The percentile range describes the spread of run means,
 # not a confidence interval for the overall mean. Calibration and nonlinear
-# evolution can still leave systematic differences from the target slopes.
+# evolution can still leave systematic differences from the target exponents.
 
 n_monte_carlo = 32
-monte_carlo_slopes = []
+monte_carlo_exponents = []
 for run_seed in np.random.SeedSequence(2026).spawn(n_monte_carlo):
     initial_seed, evolution_seed = run_seed.spawn(2)
     mc_transformed = generate_calibrated_field(
@@ -300,25 +300,25 @@ for run_seed in np.random.SeedSequence(2026).spawn(n_monte_carlo):
         .isel(ens_number=0)
         .values
     )
-    mc_slopes = []
+    mc_exponents = []
     for mc_field in mc_fields:
         frequency, power = rapsd_logarithmic(mc_field)
         spectrum = fit_power_law_spectrum(
             frequency, power, scale_break=scale_break / kmperpixel
         )
-        mc_slopes.append([spectrum["beta_1"], spectrum["beta_2"]])
+        mc_exponents.append([spectrum["beta_1"], spectrum["beta_2"]])
     # A failed field fit leaves its run mean unavailable; do not silently drop it.
-    monte_carlo_slopes.append(np.mean(mc_slopes, axis=0))
-monte_carlo_slopes = np.asarray(monte_carlo_slopes)
+    monte_carlo_exponents.append(np.mean(mc_exponents, axis=0))
+monte_carlo_exponents = np.asarray(monte_carlo_exponents)
 print(f"\nMonte Carlo spectral recovery: {n_monte_carlo} independent runs")
 print(
     f"{'Parameter':<23} {'Target':>12} {'MC mean':>12} {'MC SD':>12} "
     f"{'P05':>12} {'P95':>12} {'Finite runs':>12}"
 )
 for label, name, values in zip(
-    ["Large-scale slope", "Small-scale slope"],
+    ["Large-scale exponent", "Small-scale exponent"],
     ["beta_1", "beta_2"],
-    monte_carlo_slopes.T,
+    monte_carlo_exponents.T,
 ):
     lower, upper = np.percentile(values, [5, 95])
     count = np.count_nonzero(np.isfinite(values))

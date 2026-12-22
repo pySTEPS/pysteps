@@ -78,6 +78,9 @@ def main():
         np.testing.assert_allclose(
             10 * np.log10(power), source_spectrum.psd.values, atol=1e-10
         )
+        # The source fit reports signed slopes. Compare in exponent units.
+        for key in ("beta_1", "beta_2"):
+            source_model[key] = -source_model[key]
         differences = {
             name: abs(model[name] - source_model[name])
             for name in ("beta_1", "beta_2", "c1", "c2")

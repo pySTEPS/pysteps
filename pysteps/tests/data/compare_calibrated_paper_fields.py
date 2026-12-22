@@ -75,6 +75,10 @@ def main():
             mean_db=marginal["latent_mean"],
             stdev_db=marginal["latent_stdev"],
         )
+        # Translate the frozen source slopes for the identical-target comparison.
+        fixed_parameters = dict(
+            parameters, beta_1=-parameters["beta_1"], beta_2=-parameters["beta_2"]
+        )
         frequency, power = rapsd_logarithmic(transformed)
         port_spectrum = fit_power_law_spectrum(frequency, power, 15)
         port_marginal = compute_field_statistics(
@@ -90,7 +94,7 @@ def main():
         case = dict(
             name=path.stem,
             input_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
-            parameters=parameters,
+            source_signed_parameters=parameters,
             comparisons=[],
         )
         for seed in report["seeds"]:
@@ -106,7 +110,7 @@ def main():
             )
             fixed, fixed_diagnostics = generate_calibrated_field(
                 rain.shape,
-                parameters,
+                fixed_parameters,
                 1,
                 15,
                 metadata["threshold"],
@@ -134,8 +138,11 @@ def main():
                 for name in ("attempts", "selected_attempt", "tolerance_achieved"):
                     assert diagnostics[name] == getattr(original, name)
                 for name in ("estimated_beta_1", "estimated_beta_2", "distance"):
+                    expected = getattr(original, name)
+                    if name.startswith("estimated_beta_"):
+                        expected = -expected
                     np.testing.assert_allclose(
-                        diagnostics[name], getattr(original, name), atol=3e-5, rtol=1e-7
+                        diagnostics[name], expected, atol=3e-5, rtol=1e-7
                     )
             case["comparisons"].append(
                 dict(

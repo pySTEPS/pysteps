@@ -2,12 +2,12 @@ Calibrated stochastic rainfall fields
 =====================================
 
 The calibrated generator creates random rainfall patterns from a rain fraction,
-a rain-intensity distribution, and spectral slopes describing spatial structure.
+a rain-intensity distribution, and spectral exponents describing spatial structure.
 It returns a NumPy array in transformed rainfall units. In parametric nowcasting,
 these fields provide new spatial variability at each forecast step.
 
 Here, the marginal distribution means the distribution of values across pixels,
-without regard to their positions. Spectral slopes describe how variability is
+without regard to their positions. Spectral exponents describe how variability is
 distributed across spatial scales. See :ref:`sphx_glr_auto_examples_plot_calibrated_noise_generator.py`
 for a radar-data example using rainfall statistics, parameter selection,
 calibration diagnostics, rainfall distributions, spectra, and normalized
@@ -17,7 +17,7 @@ stochastic-noise tutorial on a complete subdomain.
 Generating a field
 ------------------
 
-Supply signed spectral slopes, rain fraction, and caller-selected Normal location
+Supply spectral exponents, rain fraction, and caller-selected Normal location
 and scale in transformed rainfall units. The example values illustrate the
 interface; the parametric engine estimates and selects these parameters from
 the observations::
@@ -26,8 +26,8 @@ the observations::
     from pysteps.noise.parametric import generate_calibrated_field
 
     parameters = {
-        "beta_1": -2.4,
-        "beta_2": -3.1,
+        "beta_1": 2.4,
+        "beta_2": 3.1,
         "rain_fraction": 0.08,
         "mean_db": 6.0,
         "stdev_db": 3.5,
@@ -43,11 +43,11 @@ the observations::
 The threshold is in the field's transformed units, so 1 mm/h rainfall occurrence
 corresponds to a 0 dBR threshold. Location and scale are typically latent Normal
 parameters, but this helper consumes the active moments supplied by the caller
-and performs no latent-versus-ordinary moment selection or regional slope repair.
+and performs no latent-versus-ordinary moment selection or regional exponent repair.
 The input mapping is not modified.
 
 The default result is the field alone. Optional diagnostics report estimated
-spectral slopes, distance, number of attempts, selected attempt, tolerance status,
+spectral exponents, distance, number of attempts, selected attempt, tolerance status,
 target and calibrated parameters, settings, and all candidate estimates and
 distances. A finite returned field does not imply that the requested spectral
 tolerance was met.
@@ -55,10 +55,10 @@ tolerance was met.
 Generation and spectral correction
 ----------------------------------
 
-Independent ``U(0,1)`` samples are FFT-filtered using half the signed power slopes
-as amplitude exponents. The resulting correlated field is mapped to the target
+Independent ``U(0,1)`` samples are FFT-filtered using amplitude proportional to frequency raised
+to the power :math:`-\beta/2`. The resulting correlated field is mapped to the target
 rain-intensity distribution. This mapping also changes its spectrum. To
-compensate, both filter slopes receive an additive correction, default -0.5,
+compensate, both filter exponents receive an additive correction, default +0.5,
 before generation; the Normal location and scale are used as supplied.
 
 The histogram marginal mapper uses 500 bins and clips probabilities to

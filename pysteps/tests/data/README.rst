@@ -34,6 +34,11 @@ definitions without importing the operational database components. Original
 function names and repository paths are intentional here: they establish where
 the expected results came from.
 
+The frozen references use signed log–log slopes. The comparison scripts and
+tests negate the archived beta values when comparing with pySTEPS spectral
+exponents. They use the original rainfall arrays, intercepts, distances, and
+candidate selections directly.
+
 The committed references identify ``pysteps_param`` revision
 ``94bd4c1571637a8f246ac391470e1a820d6376a6`` and, where used,
 ``psteps_param_paper`` revision ``335f7660775480d865d9771820a81923c461832a``.
@@ -91,7 +96,7 @@ Run the complete case with::
 
 The test generates the history, calls the public ``simulate`` function, checks
 the output coordinates and units, and estimates occurrence, fitted Normal
-parameters, spectral slopes, and Lagrangian correlations from the returned
+parameters, spectral exponents, and Lagrangian correlations from the returned
 rainfall. All twelve fields and all ten overlapping three-field histories are
 included. It does not run plotting or the example's 32-run Monte Carlo check.
 
@@ -102,7 +107,7 @@ not require recovery of the prescribed 400 minutes and does not define a
 universal acceptable bias or replace the paper's scientific evaluation.
 
 Regression tolerances allow two pixels in occurrence, small numerical changes
-in fitted moments and slopes, and 1e-6 absolute error in mean lag correlations.
+in fitted moments and exponents, and 1e-6 absolute error in mean lag correlations.
 Implied times have a relative tolerance of 0.1%, since the conversion is sensitive
 near unit correlation. These are fixed-seed numerical tolerances, not Monte Carlo
 acceptance bounds. The test gives the exact tolerances for each quantity.
