@@ -10,8 +10,8 @@ import argparse
 import ast
 import hashlib
 import json
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 import numpy as np
 from scipy.optimize import brentq, curve_fit, minimize_scalar
@@ -40,8 +40,8 @@ def _load_functions(path, names, namespace):
 
 
 def main():
-    import xarray as xr
     import scipy
+    import xarray as xr
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("parameter_repo", type=Path)

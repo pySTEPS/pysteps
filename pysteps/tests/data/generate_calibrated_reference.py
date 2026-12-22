@@ -8,18 +8,17 @@ Normal tests read only the JSON and NPZ fixtures, not the source repository.
 
 import argparse
 import ast
-from dataclasses import dataclass, make_dataclass, replace
 import hashlib
 import json
-from pathlib import Path
 import subprocess
+from dataclasses import dataclass, make_dataclass, replace
+from pathlib import Path
 from typing import Optional
 
 import numpy as np
+from generate_parametric_reference import _load_functions
 from scipy import interpolate, stats
 from scipy.optimize import curve_fit
-
-from generate_parametric_reference import _load_functions
 
 
 def source_generator(parameter_repo):

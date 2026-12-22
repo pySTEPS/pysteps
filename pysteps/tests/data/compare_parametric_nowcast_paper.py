@@ -8,11 +8,12 @@ Nothing is read from a database or written to the research repository.
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 import numpy as np
 import xarray as xr
+from generate_nowcast_reference import config, evolve, prepare, source_engine
 from scipy.ndimage import gaussian_filter
 
 from pysteps import motion
@@ -24,9 +25,7 @@ from pysteps.nowcasts._cascade_advection import (
 )
 from pysteps.timeseries.autoregression import estimate_ar_params_yw
 from pysteps.timeseries.parametric import lagrangian_autocorrelation
-from pysteps.utils.spectral import rapsd_logarithmic, fit_power_law_spectrum
-
-from generate_nowcast_reference import source_engine, config, prepare, evolve
+from pysteps.utils.spectral import fit_power_law_spectrum, rapsd_logarithmic
 
 
 def fixed_parameter_forecast(rain, velocity, cfg, parameters, seed, n_members, n_leads):
@@ -279,7 +278,7 @@ def main():
                 )
             )
             print(
-                f"{name}, seed {seed}: fixed max {abs(fixed-original).max():.3g}, coupled max {difference.max():.3g}, RMSE {rms:.3g}"
+                f"{name}, seed {seed}: fixed max {abs(fixed - original).max():.3g}, coupled max {difference.max():.3g}, RMSE {rms:.3g}"
             )
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
 

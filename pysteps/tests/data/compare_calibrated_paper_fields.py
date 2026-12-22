@@ -8,11 +8,13 @@ generators without the regional parameter selection used by the forecast.
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 import numpy as np
 import xarray as xr
+from generate_calibrated_reference import source_generator
+from generate_parametric_reference import _load_functions
 from scipy.optimize import minimize_scalar
 from scipy.special import log_ndtr
 
@@ -20,8 +22,6 @@ from pysteps.noise.parametric import generate_calibrated_field
 from pysteps.utils.spectral import fit_power_law_spectrum, rapsd_logarithmic
 from pysteps.utils.statistics import compute_field_statistics
 from pysteps.utils.transformation import dB_transform
-from generate_calibrated_reference import source_generator
-from generate_parametric_reference import _load_functions
 
 
 def main():

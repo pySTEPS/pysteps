@@ -21,7 +21,6 @@ import numpy as np
 
 from . import arrays
 
-
 SPECTRAL_CONVENTION = "P(f) proportional to f**(-beta)"
 
 

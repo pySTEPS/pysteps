@@ -10,17 +10,19 @@ Reference independent streams are supplied explicitly to the original generator.
 
 import argparse
 import ast
-from copy import deepcopy
-from dataclasses import dataclass, field
 import hashlib
 import inspect
 import json
+import sys
+import warnings
+from copy import deepcopy
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar, Mapping, TypedDict, cast
-import warnings
-import sys
 
 import numpy as np
+from generate_calibrated_reference import source_generator
+from generate_parametric_reference import _load_functions
 from scipy.ndimage import gaussian_filter, map_coordinates
 from scipy.optimize import minimize_scalar
 from scipy.special import log_ndtr
@@ -29,12 +31,9 @@ from pysteps import extrapolation
 from pysteps.cascade.bandpass_filters import filter_gaussian
 from pysteps.cascade.decomposition import decomposition_fft
 from pysteps.timeseries.autoregression import (
-    estimate_ar_params_yw,
     adjust_lag2_corrcoef2,
+    estimate_ar_params_yw,
 )
-
-from generate_calibrated_reference import source_generator
-from generate_parametric_reference import _load_functions
 
 
 def source_engine(parameter_repo):

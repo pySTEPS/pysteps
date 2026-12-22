@@ -13,14 +13,14 @@ The radar observations are provided by MeteoSwiss.
 """
 
 from datetime import datetime
-from pprint import pprint
 from pathlib import Path
+from pprint import pprint
 from tempfile import TemporaryDirectory
 
 import matplotlib.pyplot as plt
-from matplotlib.animation import FuncAnimation, PillowWriter
 import numpy as np
 import xarray as xr
+from matplotlib.animation import FuncAnimation, PillowWriter
 
 from pysteps import io, nowcasts, rcparams
 from pysteps.utils import conversion, dimension

@@ -1,7 +1,7 @@
 """Check prescribed rainfall simulation and its shared forecast evolution."""
 
-from copy import deepcopy
 import json
+from copy import deepcopy
 from pathlib import Path
 
 import numpy as np

@@ -7,17 +7,17 @@ figs/individual_field_fits/*.npz inputs. Does not connect to a database.
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 import numpy as np
+from generate_parametric_reference import _load_functions
 from scipy.optimize import curve_fit, minimize_scalar
 from scipy.special import log_ndtr
 
 from pysteps.utils.spectral import fit_power_law_spectrum, rapsd_logarithmic
 from pysteps.utils.statistics import compute_field_statistics
 from pysteps.utils.transformation import dB_transform
-from generate_parametric_reference import _load_functions
 
 
 def main():
