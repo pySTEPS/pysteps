@@ -1,4 +1,3 @@
-# -- coding: utf-8 --
 """
 pysteps.verification.lifetime
 =============================
@@ -17,6 +16,7 @@ a decaying verification score function
 """
 
 from math import exp
+
 import numpy as np
 from scipy.integrate import simpson
 

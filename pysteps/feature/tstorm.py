@@ -70,7 +70,7 @@ def detection(
     Parameters
     ----------
     input_image: array-like
-        Array of shape (m,n) containing input image, usually maximum reflectivity in
+        Array of shape (y,x) containing input image, usually maximum reflectivity in
         dBZ with a resolution of 1 km. Nan values are ignored.
     max_num_features : int, optional
         The maximum number of cells to detect. Set to None for no restriction.
@@ -112,15 +112,15 @@ def detection(
         x-coordinate of cell centroid, cen_y - y-coordinate of cell centroid, max_ref -
         maximum (reflectivity) value of cell, cont - cell contours
     labels: array-like
-        Array of shape (m,n), grid of labelled cells.
+        Array of shape (y,x), grid of labelled cells.
     """
     if not SKIMAGE_IMPORTED:
         raise MissingOptionalDependency(
-            "skimage is required for thunderstorm DATing " "but it is not installed"
+            "skimage is required for thunderstorm DATing but it is not installed"
         )
     if not PANDAS_IMPORTED:
         raise MissingOptionalDependency(
-            "pandas is required for thunderstorm DATing " "but it is not installed"
+            "pandas is required for thunderstorm DATing but it is not installed"
         )
     filt_image = np.zeros(input_image.shape)
     filt_image[input_image >= minref] = input_image[input_image >= minref]

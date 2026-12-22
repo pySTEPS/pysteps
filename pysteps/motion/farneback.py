@@ -19,11 +19,12 @@ available in OpenCV_.
     farneback
 """
 
+import time
+
 import numpy as np
+import scipy.ndimage as sndi
 import xarray as xr
 from numpy.ma.core import MaskedArray
-import scipy.ndimage as sndi
-import time
 
 from pysteps.decorators import check_input_frames
 from pysteps.exceptions import MissingOptionalDependency
@@ -80,7 +81,7 @@ def farneback(
         Input dataset as described in the documentation of
         :py:mod:`pysteps.io.importers`. It has to contain a precipitation data variable.
         The dataset has to have a time dimension of size *T*, containing a sequence of
-        *T* two-dimensional input images of shape (m, n).
+        *T* two-dimensional input images of shape (y, x).
 
         *T* = 2 is the minimum required number of images.
         With *T* > 2, all the resulting motion vectors are averaged together.

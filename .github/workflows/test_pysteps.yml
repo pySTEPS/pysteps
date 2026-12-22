@@ -1,17 +1,52 @@
 name: Test pysteps
 
 on:
-  # Triggers the workflow on push or pull request events to the master branch
   push:
-    branches:
-      - v1.x
-      - main
+    branches: [ main ]
   pull_request:
-      branches:
-        - v1.x
-        - main
+    branches: [ main ]
+
+permissions:
+  contents: read
 
 jobs:
+
+  analyze:
+    name: Run Bandit
+    runs-on: ubuntu-latest
+
+    permissions:
+      security-events: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+      - name: Sync uv
+        run: uv sync --only-dev --frozen
+      - name: Run bandit
+        run: uv run bandit -c pyproject.toml -r -f sarif -o results.sarif .
+        continue-on-error: true
+      - name: Upload SARIF file
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934
+        with:
+          sarif_file: results.sarif
+
+  lint:
+    name: Run Ruff
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+      - name: Sync uv
+        run: uv sync --only-dev --frozen
+      - name: Run Ruff check
+        run: uv run --no-sync ruff check
+      - name: Run Ruff format
+        run: uv run --no-sync ruff format --check
+
   unit_tests:
     name: Unit Tests (${{ matrix.python-version }}, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -20,7 +55,20 @@ jobs:
       fail-fast: false
       matrix:
         os: [ "ubuntu-latest", "macos-latest", "windows-latest" ]
-        python-version: ["3.11", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        exclude:
+          - os: "macos-latest"
+            python-version: "3.11"
+          - os: "macos-latest"
+            python-version: "3.12"
+          - os: "macos-latest"
+            python-version: "3.13"
+          - os: "windows-latest"
+            python-version: "3.11"
+          - os: "windows-latest"
+            python-version: "3.12"
+          - os: "windows-latest"
+            python-version: "3.13"
       max-parallel: 6
 
     defaults:
@@ -28,40 +76,19 @@ jobs:
         shell: bash -l {0}
 
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      # need headless opencv on Linux, see https://github.com/conda-forge/opencv-feedstock/issues/401
-      - name: Install mamba and create environment for Linux
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+
+      - name: Install dependencies (Linux)
         if: matrix.os == 'ubuntu-latest'
-        uses: mamba-org/setup-micromamba@v1
-        with:
-          # https://github.com/mamba-org/setup-micromamba/issues/225
-          micromamba-version: 1.5.10-0
-          environment-file: ci/ci_test_env.yml
-          environment-name: test_environment
-          generate-run-shell: false
-          create-args: >-
-            python=${{ matrix.python-version }}
-            libopencv=*=headless*
+        working-directory: ${{github.workspace}}
+        run: |
+          sudo apt update
+          sudo apt install libgdal-dev libproj-dev libhdf5-dev libopencv-dev libeccodes-dev
 
-      - name: Install mamba and create environment (not Linux)
-        if: matrix.os != 'ubuntu-latest'
-        uses: mamba-org/setup-micromamba@v1
-        with:
-          # https://github.com/mamba-org/setup-micromamba/issues/225
-          micromamba-version: 1.5.10-0
-          environment-file: ci/ci_test_env.yml
-          environment-name: test_environment
-          generate-run-shell: false
-          create-args: python=${{ matrix.python-version }}
-
-      - name: Install pygrib
-        run: mamba install --quiet pygrib
-
-      - name: Install pysteps for MacOS
+      - name: Install pysteps (MacOS)
         if: matrix.os == 'macos-latest'
         working-directory: ${{github.workspace}}
         env:
@@ -73,38 +100,54 @@ jobs:
           brew update-reset
           brew update
           gcc-13 --version || brew install gcc@13
-          pip install .
+          brew install gdal
+          uv python install ${{ matrix.python-version }}
+          uv sync --python ${{ matrix.python-version }} --frozen
+          bash add_gdal_brew.sh
+          uv sync --python ${{ matrix.python-version }} --all-extras --frozen
 
-      - name: Install pysteps
-        if: matrix.os != 'macos-latest'
+      - name: Install pysteps (Linux)
+        if: matrix.os == 'ubuntu-latest'
         working-directory: ${{github.workspace}}
-        run: pip install .
+        run: |
+          uv python install ${{ matrix.python-version }}
+          uv sync --python ${{ matrix.python-version }} --frozen
+          bash add_gdal.sh
+          uv sync --python ${{ matrix.python-version }} --all-extras --frozen
+
+      - name: Install pysteps (Windows)
+        if: matrix.os == 'windows-latest'
+        working-directory: ${{github.workspace}}
+        run: |
+          uv python install ${{ matrix.python-version }}
+          uv sync --python ${{ matrix.python-version }} --frozen
+          uv sync --python ${{ matrix.python-version }} --extra optional --extra gdal --frozen
 
       - name: Download pysteps data
         env:
           PYSTEPS_DATA_PATH: ${{github.workspace}}/pysteps_data
         working-directory: ${{github.workspace}}/ci
-        run: python fetch_pysteps_data.py
+        run: uv run fetch_pysteps_data.py
 
       - name: Check imports
         working-directory: ${{github.workspace}}/pysteps_data
         run: |
-          python --version
-          python -c "import pysteps; print(pysteps.__file__)"
-          python -c "from pysteps import motion"
-          python -c "from pysteps.motion import vet"
-          python -c "from pysteps.motion import proesmans"
+          uv run python --version
+          uv run python -c "import pysteps; print(pysteps.__file__)"
+          uv run python -c "from pysteps import motion"
+          uv run python -c "from pysteps.motion import vet"
+          uv run python -c "from pysteps.motion import proesmans"
 
       - name: Run tests and coverage report
         working-directory: ${{github.workspace}}/pysteps_data
         env:
           PYSTEPSRC: ${{github.workspace}}/pysteps_data/pystepsrc
-          PYSTEPS_REPO_ROOT: ${{github.workspace}}
-        run: pytest --pyargs pysteps --cov=pysteps --cov-report=xml --cov-report=term -ra
+          MPLBACKEND: Agg
+        run: uv run pytest --pyargs pysteps --cov=pysteps --cov-report=xml --cov-report=term -ra
 
-      - name: Upload coverage to Codecov (Linux only)
+      - name: Upload coverage to Codecov (Linux)
         if: matrix.os == 'ubuntu-latest'
-        uses: codecov/codecov-action@v4
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5
         env:
           OS: ${{ matrix.os }}
           PYTHON: ${{ matrix.python-version }}

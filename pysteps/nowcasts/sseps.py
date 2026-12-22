@@ -132,10 +132,10 @@ def forecast(
         Optional function that is called after computation of each time step of
         the nowcast. The function takes one argument: a three-dimensional array
         of shape (n_ens_members,h,w), where h and w are the height and width
-        of the input field precip, respectively. This can be used, for instance,
+        of the input precipitation fields, respectively. This can be used, for instance,
         writing the outputs into files.
     return_output: bool
-        Set to False to disable returning the outputs as numpy arrays. This can
+        Set to False to disable returning the output dataset. This can
         save memory if the intermediate results are written to output files
         using the callback function.
     seed: int
@@ -424,7 +424,7 @@ def forecast(
             precip_decomp_ = None
 
         # normalize the cascades and rearrange them into a four-dimensional array
-        # of shape (n_cascade_levels,ar_order+1,m,n) for the autoregressive model
+        # of shape (n_cascade_levels,ar_order+1,y,x) for the autoregressive model
         if parsglob is None:
             precip_cascades = nowcast_utils.stack_cascades(
                 precip_decomp, n_cascade_levels
@@ -801,7 +801,7 @@ def forecast(
 
                         precip_l[
                             idxm.item(0) : idxm.item(1), idxn.item(0) : idxn.item(1)
-                        ] += (precip_l_ * mask_l)
+                        ] += precip_l_ * mask_l
                         precip_l_ = None
 
                 ind = M_s > 0
@@ -874,9 +874,9 @@ def forecast(
                         [t_diff_prev],
                         **extrap_kwargs_,
                     )
-                    precip_forecast_ep[0][
-                        precip_forecast_ep[0] < precip_thr
-                    ] = precip_min
+                    precip_forecast_ep[0][precip_forecast_ep[0] < precip_thr] = (
+                        precip_min
+                    )
                     precip_forecast_out.append(precip_forecast_ep[0])
                     t_prev[j] = t_sub
 

@@ -8,16 +8,13 @@ from numpy.testing import assert_array_almost_equal
 
 import pysteps
 from pysteps import nowcasts
-from pysteps.cascade.bandpass_filters import filter_gaussian
-from pysteps.cascade.bandpass_filters import filter_uniform
+from pysteps.cascade.bandpass_filters import filter_gaussian, filter_uniform
 from pysteps.cascade.decomposition import decomposition_fft, recompose_fft
 from pysteps.tests.helpers import smart_assert
 
 
 def test_decompose_recompose():
     """Tests cascade decomposition."""
-
-    pytest.importorskip("netCDF4")
 
     root_path = pysteps.rcparams.data_sources["bom"]["root_path"]
     rel_path = os.path.join("prcp-cscn", "2", "2018", "06", "16")

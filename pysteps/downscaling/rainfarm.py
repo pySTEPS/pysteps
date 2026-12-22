@@ -227,16 +227,16 @@ def downscale(
 
     Parameters
     ----------
-    precip: xarray.Dataset
+    precip_dataset: xarray.Dataset
         Xarray dataset containing the input field.
         The input is expected to contain rain rate values.
         All values are required to be finite.
-    alpha: float, optional
-        Spectral slope. If None, the slope is estimated from
-        the input array.
     ds_factor: positive int
         Downscaling factor, it specifies by how many times
         to increase the initial grid resolution.
+    alpha: float, optional
+        Spectral slope. If None, the slope is estimated from
+        the input array.
     threshold: float, optional
         Set all values lower than the threshold to zero.
     return_alpha: bool, optional
@@ -248,9 +248,9 @@ def downscale(
 
     Returns
     -------
-    precip_highres: ndarray
-        Array of shape (m * ds_factor, n * ds_factor) containing
-        the downscaled field.
+    precip_highres_dataset: xarray.Dataset
+        Xarray dataset containing the downscaled field of shape
+        (m * ds_factor, n * ds_factor), where (m, n) is the shape of the input field.
     alpha: float
         Returned only when ``return_alpha=True``.
 

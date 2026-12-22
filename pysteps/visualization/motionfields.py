@@ -44,7 +44,7 @@ def motion_plot(
     Parameters
     ----------
     uv_motion_field: array-like
-        Array of shape (2,m,n) containing the input motion field.
+        Array of shape (2,y,x) containing the input motion field.
     plot_type: str
         Plot type. "quiver" or "streamplot".
     ax: axis object
@@ -160,7 +160,7 @@ def quiver(
     Parameters
     ----------
     uv_motion_field: array-like
-        Array of shape (2, m,n) containing the input motion field.
+        Array of shape (2, y,x) containing the input motion field.
     quiver_kwargs: dict, optional
       Optional dictionary containing keyword arguments for the quiver method.
       This argument is passed to
@@ -209,7 +209,7 @@ def streamplot(
     Parameters
     ----------
     uv_motion_field: array-like
-        Array of shape (2, m,n) containing the input motion field.
+        Array of shape (2, y,x) containing the input motion field.
     streamplot_kwargs: dict, optional
       Optional dictionary containing keyword arguments for the quiver method.
       This argument is passed to

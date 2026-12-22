@@ -19,9 +19,9 @@ method is a dictionary with the following key-value pairs:
 +-------------------+----------------------------------------------------------+
 |        Key        |                      Value                               |
 +===================+==========================================================+
-|  cascade_levels   | three-dimensional array of shape (k,m,n), where k is the |
+|  cascade_levels   | three-dimensional array of shape (k,y,x), where k is the |
 |                   | number of cascade levels and the input fields have shape |
-|                   | (m,n)                                                    |
+|                   | (y,x)                                                    |
 |                   | if domain is "spectral" and compact output is requested  |
 |                   | (see the table below), cascade_levels contains a list of |
 |                   | one-dimensional arrays                                   |
@@ -71,6 +71,7 @@ Available methods
 """
 
 import numpy as np
+
 from pysteps import utils
 
 
@@ -171,7 +172,8 @@ def decomposition_fft(field, bp_filter, **kwargs):
     ):
         raise ValueError(
             "Dimension mismatch between field and bp_filter: "
-            "int(field.shape[1]/2)+1=%d , " % (int(field.shape[1] / 2) + 1)
+            "int(field.shape[1]/2)+1=%d , "
+            % (int(field.shape[1] / 2) + 1)
             + "bp_filter['weights_2d'].shape[2]"
             "=%d" % bp_filter["weights_2d"].shape[2]
         )
@@ -182,7 +184,8 @@ def decomposition_fft(field, bp_filter, **kwargs):
     ):
         raise ValueError(
             "Dimension mismatch between field and bp_filter: "
-            "field.shape[1]=%d , " % (field.shape[1] + 1)
+            "field.shape[1]=%d , "
+            % (field.shape[1] + 1)
             + "bp_filter['weights_2d'].shape[2]"
             "=%d" % bp_filter["weights_2d"].shape[2]
         )

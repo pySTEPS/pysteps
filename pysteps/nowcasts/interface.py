@@ -9,9 +9,12 @@ The v2 nowcasting interface takes an xarray dataset:
 
     ``forecast(dataset, timesteps, **keywords)``
 
-The dataset contains precipitation, spatial coordinates, observation times,
+The dataset follows the conventions in :py:mod:`pysteps.io.importers`.
+It contains precipitation, spatial coordinates, observation times,
 projection metadata and, when supplied, velocity_x and velocity_y variables.
 The global ``precip_var`` attribute identifies the precipitation variable.
+An integer ``timesteps`` specifies the number of forecast steps at the input
+observation interval. Methods that support irregular lead times also accept a list.
 The output is an xarray.Dataset with dimensions (time, y, x) for deterministic methods
 or (ens_number, time, y, x) for ensemble methods. Method-specific forecast
 functions document their input history and optional settings.

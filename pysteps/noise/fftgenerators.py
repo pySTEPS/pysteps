@@ -147,7 +147,7 @@ def initialize_param_2d_fft_filter(field, **kwargs):
         F = abs(F) ** 2 / F.size
 
         # compute radially averaged 1D PSD
-        psd = utils.spectral.rapsd(F)
+        psd = utils.spectral.rapsd(F, fft_method=None)
         L = max(M, N)
 
         # wavenumbers

@@ -124,7 +124,6 @@ def test_steps_skill(
 def test_steps_callback(tmp_path):
     """Test STEPS callback functionality to export the output as a netcdf."""
 
-    pytest.importorskip("netCDF4")
     pytest.importorskip("cv2")
 
     n_ens_members = 2
@@ -201,9 +200,9 @@ def test_steps_callback(tmp_path):
     assert precip_netcdf.shape[2:] == field_shape, "Wrong field shape"
 
     # assert that the saved output is the same as the original output
-    assert np.allclose(
-        precip_netcdf, precip_output, equal_nan=True
-    ), "Wrong output values"
+    assert np.allclose(precip_netcdf, precip_output, equal_nan=True), (
+        "Wrong output values"
+    )
 
     # assert that leadtimes and timestamps are as expected
     td = timedelta(minutes=timestep)
@@ -229,26 +228,31 @@ def run_and_assert_forecast(
     precip_forecast = dataset_forecast[precip_var].values
 
     assert precip_forecast.ndim == 4, "Wrong amount of dimensions in forecast output"
-    assert (
-        precip_forecast.shape[0] == expected_n_ens_members
-    ), "Wrong amount of output ensemble members in forecast output"
-    assert (
-        precip_forecast.shape[1] == n_timesteps
-    ), "Wrong amount of output time steps in forecast output"
+    assert precip_forecast.shape[0] == expected_n_ens_members, (
+        "Wrong amount of output ensemble members in forecast output"
+    )
+    assert precip_forecast.shape[1] == n_timesteps, (
+        "Wrong amount of output time steps in forecast output"
+    )
 
     # Transform the data back into mm/h
     dataset_forecast = converter(dataset_forecast)
     precip_forecast = dataset_forecast[precip_var].values
 
-    assert (
-        precip_forecast.ndim == 4
-    ), "Wrong amount of dimensions in converted forecast output"
-    assert (
-        precip_forecast.shape[0] == expected_n_ens_members
-    ), "Wrong amount of output ensemble members in converted forecast output"
-    assert (
-        precip_forecast.shape[1] == n_timesteps
-    ), "Wrong amount of output time steps in converted forecast output"
+    assert precip_forecast.ndim == 4, (
+        "Wrong amount of dimensions in converted forecast output"
+    )
+    assert precip_forecast.shape[0] == expected_n_ens_members, (
+        "Wrong amount of output ensemble members in converted forecast output"
+    )
+    assert precip_forecast.shape[1] == n_timesteps, (
+        "Wrong amount of output time steps in converted forecast output"
+    )
+    assert np.nanmax(precip_forecast) < 1000.0, (
+        f"Forecast precipitation values exploded: max value = {np.nanmax(precip_forecast)}"
+    )
+
+    return precip_forecast
 
 
 @pytest.mark.parametrize(steps_arg_names, steps_arg_values)
@@ -353,9 +357,9 @@ def test_steps_nowcast(
         metadata["zerovalue"]
     )
 
-    assert (
-        np.any(~np.isfinite(dataset_input[precip_var].values)) == False
-    ), "There are still infinite values in the input radar data"
+    assert np.any(~np.isfinite(dataset_input[precip_var].values)) == False, (
+        "There are still infinite values in the input radar data"
+    )
 
     ###
     # Determine the velocity fields
@@ -385,7 +389,7 @@ def test_steps_nowcast(
         mask_method=mask_method,
         callback=None,
         return_output=True,
-        seed=None,
+        seed=42,
         num_workers=1,
         fft_method="numpy",
         domain=domain,

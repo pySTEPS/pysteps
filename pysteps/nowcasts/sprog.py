@@ -20,8 +20,8 @@ from pysteps.nowcasts import utils as nowcast_utils
 from pysteps.nowcasts.utils import compute_percentile_mask, nowcast_main_loop
 from pysteps.postprocessing import probmatching
 from pysteps.timeseries import autoregression, correlation
-from pysteps.xarray_helpers import convert_output_to_xarray_dataset
 from pysteps.utils.check_norain import check_norain
+from pysteps.xarray_helpers import convert_output_to_xarray_dataset
 
 try:
     import dask
@@ -284,7 +284,7 @@ def forecast(
         precip_decomp.append(precip_)
 
     # rearrange the cascade levels into a four-dimensional array of shape
-    # (n_cascade_levels,ar_order+1,m,n) for the autoregressive model
+    # (n_cascade_levels,ar_order+1,y,x) for the autoregressive model
     precip_cascades = nowcast_utils.stack_cascades(
         precip_decomp, n_cascade_levels, convert_to_full_arrays=True
     )

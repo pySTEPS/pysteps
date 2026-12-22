@@ -62,7 +62,7 @@ def check_previous_radar_obs(precip, ar_order, check_norain_kwargs=None):
     Parameters
     ----------
     precip : array-like
-      Array of shape (ar_order+1,m,n) containing the input precipitation fields
+      Array of shape (ar_order+1,y,x) containing the input precipitation fields
       ordered by timestamp from oldest to newest. The time steps between the
       inputs are assumed to be regular.
     ar_order : int
@@ -73,12 +73,12 @@ def check_previous_radar_obs(precip, ar_order, check_norain_kwargs=None):
     Returns
     -------
     precip : numpy array
-      Array of shape (ar_order+1,m,n) containing the modified array with
+      Array of shape (ar_order+1,y,x) containing the modified array with
       input precipitation fields ordered by timestamp from oldest to newest.
       The time steps between the inputs are assumed to be regular.
     ar_order : int
       The order of the autoregressive model to use. Must be >= 1.
-      Adapted to match with precip.shape equal (ar_order+1,m,n).
+      Adapted to match with precip.shape equal (ar_order+1,y,x).
     """
     if not precip.shape[0] >= 2:
         raise ValueError(
@@ -150,6 +150,6 @@ def check_previous_radar_obs(precip, ar_order, check_norain_kwargs=None):
         if precip.shape[0] - 1 < ar_order:
             # Give a warning
             print(
-                f"[WARNING] Radar input only with {precip.shape[0]} non-zero time steps and ar_order set to {precip.shape[0]-1}."
+                f"[WARNING] Radar input only with {precip.shape[0]} non-zero time steps and ar_order set to {precip.shape[0] - 1}."
             )
         return precip, min(ar_order, precip.shape[0] - 1)

@@ -16,7 +16,8 @@ climatological values are present, the default skill from :cite:`BPS2006` is use
     calc_clim_skill
 """
 
-import pickle
+import json
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -94,10 +95,14 @@ def save_skill(
     # Load skill_today, a dictionary containing {mean_skill, n, last_validtime}
     new_skill_today_file = False
 
-    skill_today_file = Path(outdir_path) / "NWP_skill_today.pkl"
+    skill_today_file = Path(outdir_path) / "NWP_skill_today.json"
     if skill_today_file.is_file():
-        with open(skill_today_file, "rb") as f:
-            skill_today = pickle.load(f)
+        with open(skill_today_file) as f:
+            skill_today = json.load(f)
+        skill_today["mean_skill"] = np.array(skill_today["mean_skill"])
+        skill_today["last_validtime"] = datetime.fromisoformat(
+            skill_today["last_validtime"]
+        )
         if skill_today["mean_skill"].shape != current_skill.shape:
             new_skill_today_file = True
     else:
@@ -131,8 +136,6 @@ def save_skill(
         # Remove oldest if the number of entries exceeds the window length.
         if past_skill.shape[0] > window_length:
             past_skill = np.delete(past_skill, 0, axis=0)
-        # FIXME also write out last_validtime.date() in this file?
-        # In that case it will need pickling or netcdf.
         # Write out the past skill within the rolling window.
         np.save(past_skill_file, past_skill)
         # Reset statistics for today.
@@ -149,8 +152,15 @@ def save_skill(
     # Make path if path does not exist
     skill_today_file.parent.mkdir(exist_ok=True, parents=True)
     # Open and write to skill file
-    with open(skill_today_file, "wb") as f:
-        pickle.dump(skill_today, f)
+    with open(skill_today_file, "w") as f:
+        json.dump(
+            {
+                "mean_skill": skill_today["mean_skill"].tolist(),
+                "n": skill_today["n"],
+                "last_validtime": skill_today["last_validtime"].isoformat(),
+            },
+            f,
+        )
 
     return None
 

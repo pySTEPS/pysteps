@@ -32,7 +32,7 @@ __ https://github.com/pySTEPS/pysteps
 
    Installation <user_guide/install_pysteps>
    Gallery <../auto_examples/index>
-   My first nowcast (Colab Notebook) <https://colab.research.google.com/github/pySTEPS/pysteps/blob/master/examples/my_first_nowcast.ipynb>
+   My first nowcast (Colab Notebook) <https://colab.research.google.com/github/pySTEPS/pysteps/blob/main/examples/my_first_nowcast.ipynb>
    API Reference <pysteps_reference/index>
    Parametric rainfall estimators <user_guide/parametric_estimators>
    Calibrated stochastic rainfall fields <user_guide/calibrated_generator>

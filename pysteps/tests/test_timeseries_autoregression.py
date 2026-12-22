@@ -3,12 +3,9 @@
 import os
 
 import numpy as np
-import pytest
 
 import pysteps
 from pysteps.timeseries import autoregression, correlation
-
-pytest.importorskip("pyproj")
 
 
 def test_estimate_ar_params_ols():

@@ -171,6 +171,37 @@ def test_boxcox_transform(dataset, Lambda, threshold, zerovalue, inverse, expect
     assert_dataset_equivalent(actual, expected)
 
 
+@pytest.mark.parametrize("Lambda", [0.0, 0.5, 1.0])
+def test_boxcox_transform_roundtrip_with_zeros(Lambda):
+    """Test that the inverse boxcox_transform maps the zero value back to zero."""
+    dataset = xr.Dataset(
+        data_vars={
+            "precip_intensity": (
+                ["x"],
+                np.array([0.0, 0.05, 0.1, 1.0, 10.0]),
+                {
+                    "units": "mm/h",
+                    "accutime": 5,
+                    "threshold": 0.1,
+                    "zerovalue": 0.0,
+                },
+            )
+        },
+        attrs={"precip_var": "precip_intensity"},
+    )
+    transformed = transformation.boxcox_transform(dataset, Lambda)
+    actual = transformation.boxcox_transform(transformed, inverse=True)
+    precip = actual["precip_intensity"]
+    np.testing.assert_array_almost_equal(precip.values, [0.0, 0.0, 0.1, 1.0, 10.0])
+    # The zeros are at the same positions as before the round trip
+    np.testing.assert_array_equal(
+        precip.values < precip.attrs["threshold"],
+        dataset["precip_intensity"].values < 0.1,
+    )
+    assert "transform" not in precip.attrs
+    assert precip.attrs["threshold"] == pytest.approx(0.1)
+
+
 # dB_transform
 test_data_dB_transform = [
     (

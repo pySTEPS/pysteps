@@ -1,12 +1,13 @@
 # -*- coding: utf-8 -*-
 
-from datetime import datetime, timezone
 import os
+from datetime import datetime, timezone
 
 import numpy as np
 import pytest
-from numpy.testing import assert_array_almost_equal
 import xarray as xr
+from numpy.testing import assert_array_almost_equal
+
 import pysteps
 from pysteps.blending.utils import (
     blend_cascades,
@@ -17,8 +18,6 @@ from pysteps.blending.utils import (
 )
 from pysteps.utils.check_norain import check_norain
 from pysteps.xarray_helpers import convert_input_to_xarray_dataset
-
-pytest.importorskip("netCDF4")
 
 precip_nwp = np.zeros((24, 564, 564))
 
