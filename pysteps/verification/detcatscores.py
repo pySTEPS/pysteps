@@ -204,11 +204,15 @@ def det_cat_fct_accum(contab, pred, obs):
     predb = pred > contab["thr"]
     obsb = obs > contab["thr"]
 
+    # ignore the pairs where the prediction or the observation is missing,
+    # because a comparison with nan would count them as "no event"
+    valid = np.logical_not(np.logical_or(np.isnan(pred), np.isnan(obs)))
+
     # calculate hits, misses, false positives, correct rejects
-    H_idx = np.logical_and(predb == 1, obsb == 1)
-    F_idx = np.logical_and(predb == 1, obsb == 0)
-    M_idx = np.logical_and(predb == 0, obsb == 1)
-    R_idx = np.logical_and(predb == 0, obsb == 0)
+    H_idx = np.logical_and(predb == 1, obsb == 1) & valid
+    F_idx = np.logical_and(predb == 1, obsb == 0) & valid
+    M_idx = np.logical_and(predb == 0, obsb == 1) & valid
+    R_idx = np.logical_and(predb == 0, obsb == 0) & valid
 
     # accumulate in the contingency table
     contab["hits"] += np.nansum(H_idx.astype(int), axis=axis)
