@@ -61,3 +61,28 @@ def test_det_cat_fct(pred, obs, thr, scores, expected):
     assert_array_almost_equal(
         list(det_cat_fct(pred, obs, thr, scores).values()), expected
     )
+
+
+def test_det_cat_fct_ignores_nans():
+    """Pairs with a missing prediction or observation must not be counted."""
+    pred = np.array([1.0, 1.0, 0.0, 0.0, np.nan, np.nan, 1.0, 0.0, np.nan])
+    obs = np.array([1.0, 0.0, 1.0, 0.0, 1.0, 0.0, np.nan, np.nan, np.nan])
+    valid = np.isfinite(pred) & np.isfinite(obs)
+
+    result = det_cat_fct(pred, obs, 0.5)
+    expected = det_cat_fct(pred[valid], obs[valid], 0.5)
+
+    assert result.keys() == expected.keys()
+    for score in expected:
+        assert result[score] == pytest.approx(expected[score]), score
+
+
+def test_det_cat_fct_ignores_nans_along_axis():
+    """Missing values must be ignored when integrating along an axis."""
+    pred = np.array([[1.0, np.nan, 0.0, 0.0], [1.0, 1.0, np.nan, 0.0]])
+    obs = np.array([[1.0, 1.0, 1.0, 0.0], [1.0, 0.0, 0.0, np.nan]])
+
+    result = det_cat_fct(pred, obs, 0.5, scores=("POD", "ACC"), axis=1)
+
+    assert_array_almost_equal(result["POD"], [0.5, 1.0])
+    assert_array_almost_equal(result["ACC"], [2.0 / 3.0, 0.5])
