@@ -10,6 +10,7 @@ Implementation of extrapolation-based nowcasting methods.
     forecast
 """
 
+import logging
 import time
 
 import numpy as np
@@ -17,6 +18,8 @@ import xarray as xr
 
 from pysteps import extrapolation
 from pysteps.xarray_helpers import convert_output_to_xarray_dataset
+
+_logger = logging.getLogger(__name__)
 
 
 def forecast(
@@ -85,10 +88,10 @@ def forecast(
     )
 
     if measure_time:
-        print(
-            "Computing extrapolation nowcast from a "
-            f"{precip.shape[0]:d}x{precip.shape[1]:d} input grid... ",
-            end="",
+        _logger.info(
+            "Computing extrapolation nowcast from a %dx%d input grid...",
+            precip.shape[0],
+            precip.shape[1],
         )
 
     if measure_time:
@@ -100,7 +103,7 @@ def forecast(
 
     if measure_time:
         computation_time = time.time() - start_time
-        print(f"{computation_time:.2f} seconds.")
+        _logger.info("%.2f seconds.", computation_time)
 
     output_dataset = convert_output_to_xarray_dataset(
         dataset, timesteps, precip_forecast

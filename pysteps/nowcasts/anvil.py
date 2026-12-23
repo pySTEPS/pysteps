@@ -18,6 +18,7 @@ than S-PROG.
     forecast
 """
 
+import logging
 import time
 
 import numpy as np
@@ -29,12 +30,15 @@ from pysteps.nowcasts.utils import nowcast_main_loop
 from pysteps.timeseries import autoregression
 from pysteps.xarray_helpers import convert_output_to_xarray_dataset
 
+_logger = logging.getLogger(__name__)
+
 try:
     import dask
 
     DASK_IMPORTED = True
 except ImportError:
     DASK_IMPORTED = False
+    _logger.debug("The module dask is not available and will not be used.")
 
 
 def forecast(
@@ -159,36 +163,36 @@ def forecast(
     if filter_kwargs is None:
         filter_kwargs = dict()
 
-    print("Computing ANVIL nowcast")
-    print("-----------------------")
-    print("")
+    _logger.info("Computing ANVIL nowcast")
+    _logger.info("-----------------------")
+    _logger.info("")
 
-    print("Inputs")
-    print("------")
-    print(f"input dimensions: {vil.shape[1]}x{vil.shape[2]}")
-    print("")
+    _logger.info("Inputs")
+    _logger.info("------")
+    _logger.info("input dimensions: %sx%s", vil.shape[1], vil.shape[2])
+    _logger.info("")
 
-    print("Methods")
-    print("-------")
-    print(f"extrapolation:   {extrap_method}")
-    print(f"FFT:             {fft_method}")
-    print("")
+    _logger.info("Methods")
+    _logger.info("-------")
+    _logger.info("extrapolation:   %s", extrap_method)
+    _logger.info("FFT:             %s", fft_method)
+    _logger.info("")
 
-    print("Parameters")
-    print("----------")
+    _logger.info("Parameters")
+    _logger.info("----------")
     if isinstance(timesteps, int):
-        print(f"number of time steps:        {timesteps}")
+        _logger.info("number of time steps:        %s", timesteps)
     else:
-        print(f"time steps:                  {timesteps}")
-    print(f"parallel threads:            {num_workers}")
-    print(f"number of cascade levels:    {n_cascade_levels}")
-    print(f"order of the ARI(p,1) model: {ar_order}")
+        _logger.info("time steps:                  %s", timesteps)
+    _logger.info("parallel threads:            %s", num_workers)
+    _logger.info("number of cascade levels:    %s", n_cascade_levels)
+    _logger.info("order of the ARI(p,1) model: %s", ar_order)
     if type(ar_window_radius) == int:
-        print(f"ARI(p,1) window radius:      {ar_window_radius}")
+        _logger.info("ARI(p,1) window radius:      %s", ar_window_radius)
     else:
-        print("ARI(p,1) window radius:      none")
+        _logger.info("ARI(p,1) window radius:      none")
 
-    print(f"R(VIL) window radius:        {r_vil_window_radius}")
+    _logger.info("R(VIL) window radius:        %s", r_vil_window_radius)
 
     if measure_time:
         starttime_init = time.time()
@@ -299,7 +303,7 @@ def forecast(
     if measure_time:
         init_time = time.time() - starttime_init
 
-    print("Starting nowcast computation.")
+    _logger.info("Starting nowcast computation.")
 
     extrap_kwargs["return_displacement"] = True
 

@@ -18,6 +18,7 @@ size.
     forecast
 """
 
+import logging
 import time
 
 import numpy as np
@@ -31,12 +32,15 @@ from pysteps.timeseries import autoregression, correlation
 from pysteps.utils.check_norain import check_norain
 from pysteps.xarray_helpers import convert_output_to_xarray_dataset
 
+_logger = logging.getLogger(__name__)
+
 try:
     import dask
 
     dask_imported = True
 except ImportError:
     dask_imported = False
+    _logger.debug("The module dask is not available and will not be used.")
 
 
 def forecast(
@@ -251,43 +255,43 @@ def forecast(
     if x_units == "m":
         kmperpixel = kmperpixel / 1000
 
-    print("Computing SSEPS nowcast")
-    print("-----------------------")
-    print("")
+    _logger.info("Computing SSEPS nowcast")
+    _logger.info("-----------------------")
+    _logger.info("")
 
-    print("Inputs")
-    print("------")
-    print("input dimensions: %dx%d" % (precip.shape[1], precip.shape[2]))
-    print(f"km/pixel:         {kmperpixel}")
-    print(f"time step:        {timestep} minutes")
-    print("")
+    _logger.info("Inputs")
+    _logger.info("------")
+    _logger.info("input dimensions: %dx%d", precip.shape[1], precip.shape[2])
+    _logger.info("km/pixel:         %s", kmperpixel)
+    _logger.info("time step:        %s minutes", timestep)
+    _logger.info("")
 
-    print("Methods")
-    print("-------")
-    print(f"extrapolation:          {extrap_method}")
-    print(f"bandpass filter:        {bandpass_filter_method}")
-    print(f"decomposition:          {decomp_method}")
-    print(f"noise generator:        {noise_method}")
-    print(f"velocity perturbator:   {vel_pert_method}")
-    print(f"precip. mask method:    {mask_method}")
-    print(f"probability matching:   {probmatching_method}")
-    print(f"FFT method:             {fft_method}")
-    print("")
+    _logger.info("Methods")
+    _logger.info("-------")
+    _logger.info("extrapolation:          %s", extrap_method)
+    _logger.info("bandpass filter:        %s", bandpass_filter_method)
+    _logger.info("decomposition:          %s", decomp_method)
+    _logger.info("noise generator:        %s", noise_method)
+    _logger.info("velocity perturbator:   %s", vel_pert_method)
+    _logger.info("precip. mask method:    %s", mask_method)
+    _logger.info("probability matching:   %s", probmatching_method)
+    _logger.info("FFT method:             %s", fft_method)
+    _logger.info("")
 
-    print("Parameters")
-    print("----------")
-    print(f"localization window:      {win_size[0]}x{win_size[1]}")
-    print(f"overlap:                  {overlap:.1f}")
-    print(f"war thr:                  {war_thr:.2f}")
+    _logger.info("Parameters")
+    _logger.info("----------")
+    _logger.info("localization window:      %sx%s", win_size[0], win_size[1])
+    _logger.info("overlap:                  %.1f", overlap)
+    _logger.info("war thr:                  %.2f", war_thr)
     if isinstance(timesteps, int):
-        print(f"number of time steps:     {timesteps}")
+        _logger.info("number of time steps:     %s", timesteps)
     else:
-        print(f"time steps:               {timesteps}")
-    print(f"ensemble size:            {n_ens_members}")
-    print(f"number of cascade levels: {n_cascade_levels}")
-    print(f"order of the AR(p) model: {ar_order}")
-    print("dask imported:            {}".format(("yes" if dask_imported else "no")))
-    print(f"num workers:              {num_workers}")
+        _logger.info("time steps:               %s", timesteps)
+    _logger.info("ensemble size:            %s", n_ens_members)
+    _logger.info("number of cascade levels: %s", n_cascade_levels)
+    _logger.info("order of the AR(p) model: %s", ar_order)
+    _logger.info("dask imported:            %s", "yes" if dask_imported else "no")
+    _logger.info("num workers:              %s", num_workers)
 
     if vel_pert_method == "bps":
         vp_par = vel_pert_kwargs.get(
@@ -296,11 +300,17 @@ def forecast(
         vp_perp = vel_pert_kwargs.get(
             "p_pert_perp", noise.motion.get_default_params_bps_perp()
         )
-        print(
-            f"velocity perturbations, parallel:      {vp_par[0]},{vp_par[1]},{vp_par[2]}"
+        _logger.info(
+            "velocity perturbations, parallel:      %s,%s,%s",
+            vp_par[0],
+            vp_par[1],
+            vp_par[2],
         )
-        print(
-            f"velocity perturbations, perpendicular: {vp_perp[0]},{vp_perp[1]},{vp_perp[2]}"
+        _logger.info(
+            "velocity perturbations, perpendicular: %s,%s,%s",
+            vp_perp[0],
+            vp_perp[1],
+            vp_perp[2],
         )
 
     precip_thr = dataset[precip_var].attrs["threshold"]
@@ -388,7 +398,7 @@ def forecast(
         }
     )
 
-    print("Estimating nowcast parameters...", end="")
+    _logger.info("Estimating nowcast parameters...")
 
     def estimator(precip, parsglob=None, idxm=None, idxn=None):
         pars = {}
@@ -573,9 +583,9 @@ def forecast(
         pars = None
 
     if measure_time:
-        print(f"{time.time() - starttime:.2f} seconds.")
+        _logger.info("{%.2f} seconds.", time.time() - starttime)
     else:
-        print(" done.")
+        _logger.info(" done.")
 
     # initialize the random generators
     if noise_method is not None:
@@ -612,7 +622,7 @@ def forecast(
 
     precip = precip[-1, :, :]
 
-    print("Starting nowcast computation.")
+    _logger.info("Starting nowcast computation.")
 
     if measure_time:
         starttime_mainloop = time.time()
@@ -645,11 +655,7 @@ def forecast(
             is_nowcast_time_step = False
 
         if is_nowcast_time_step:
-            print(
-                f"Computing nowcast for time step {t}... ",
-                end="",
-                flush=True,
-            )
+            _logger.info("Computing nowcast for time step %ss... ", t)
 
         if measure_time:
             starttime = time.time()
@@ -921,9 +927,9 @@ def forecast(
 
         if is_nowcast_time_step:
             if measure_time:
-                print(f"{time.time() - starttime:.2f} seconds.")
+                _logger.info("%.2f seconds.", time.time() - starttime)
             else:
-                print("done.")
+                _logger.info("done.")
 
         if callback is not None:
             precip_forecast_stacked = np.stack(precip_forecast_)

@@ -16,6 +16,7 @@ Module with common utilities used by nowcasts methods.
     stack_cascades
 """
 
+import logging
 import time
 
 import numpy as np
@@ -23,12 +24,15 @@ from scipy.ndimage import binary_dilation, generate_binary_structure
 
 from pysteps import extrapolation
 
+_logger = logging.getLogger(__name__)
+
 try:
     import dask
 
     DASK_IMPORTED = True
 except ImportError:
     DASK_IMPORTED = False
+    _logger.debug("The module dask is not available and will not be used.")
 
 
 def binned_timesteps(timesteps):
@@ -191,8 +195,10 @@ def zero_precipitation_forecast(
         initialization time of the nowcast generator and the time used in the
         main loop (seconds).
     """
-    print("No precipitation above the threshold found in the radar field")
-    print("The resulting forecast will contain only zeros")
+    _logger.warning(
+        "No precipitation above the threshold found in the radar field\n"
+        "The resulting forecast will contain only zeros"
+    )
     return_single_member = False
     if n_ens_members is None:
         n_ens_members = 1
@@ -393,11 +399,7 @@ def nowcast_main_loop(
         # step (this is not necessarily the case, since the current bin might
         # not contain any time steps)
         if is_nowcast_time_step:
-            print(
-                f"Computing nowcast for time step {t}... ",
-                end="",
-                flush=True,
-            )
+            _logger.info(f"Computing nowcast for time step {t}... ")
 
             if measure_time:
                 starttime = time.time()
@@ -518,9 +520,9 @@ def nowcast_main_loop(
 
         if is_nowcast_time_step:
             if measure_time:
-                print(f"{time.time() - starttime:.2f} seconds.")
+                _logger.info("%.2f seconds.", time.time() - starttime)
             else:
-                print("done.")
+                _logger.info("done.")
 
     if return_output:
         precip_forecast_out = np.stack(precip_forecast_out)
@@ -543,9 +545,9 @@ def print_ar_params(phi):
         Array of shape (n, p) containing the AR(p) parameters for n cascade
         levels.
     """
-    print("****************************************")
-    print("* AR(p) parameters for cascade levels: *")
-    print("****************************************")
+    _logger.info("****************************************")
+    _logger.info("* AR(p) parameters for cascade levels: *")
+    _logger.info("****************************************")
 
     n = phi.shape[1]
 
@@ -558,17 +560,17 @@ def print_ar_params(phi):
         title_str += "    Phi-%d     |" % (i + 1)
     title_str += "    Phi-0     |"
 
-    print(hline_str)
-    print(title_str)
-    print(hline_str)
+    _logger.info(hline_str)
+    _logger.info(title_str)
+    _logger.info(hline_str)
 
     fmt_str = "| %-5d |"
     for _ in range(n):
         fmt_str += " %-12.6f |"
 
     for i in range(phi.shape[0]):
-        print(fmt_str % ((i + 1,) + tuple(phi[i, :])))
-        print(hline_str)
+        _logger.info(fmt_str % ((i + 1,) + tuple(phi[i, :])))
+        _logger.info(hline_str)
 
 
 def print_corrcoefs(gamma):
@@ -581,9 +583,9 @@ def print_corrcoefs(gamma):
       Array of shape (m, n) containing n correlation coefficients for m cascade
       levels.
     """
-    print("************************************************")
-    print("* Correlation coefficients for cascade levels: *")
-    print("************************************************")
+    _logger.info("************************************************")
+    _logger.info("* Correlation coefficients for cascade levels: *")
+    _logger.info("************************************************")
 
     m = gamma.shape[0]
     n = gamma.shape[1]
@@ -596,17 +598,17 @@ def print_corrcoefs(gamma):
     for i in range(n):
         title_str += "     Lag-%d     |" % (i + 1)
 
-    print(hline_str)
-    print(title_str)
-    print(hline_str)
+    _logger.info(hline_str)
+    _logger.info(title_str)
+    _logger.info(hline_str)
 
     fmt_str = "| %-5d |"
     for _ in range(n):
         fmt_str += " %-13.6f |"
 
     for i in range(m):
-        print(fmt_str % ((i + 1,) + tuple(gamma[i, :])))
-        print(hline_str)
+        _logger.info(fmt_str % ((i + 1,) + tuple(gamma[i, :])))
+        _logger.info(hline_str)
 
 
 def stack_cascades(precip_decomp, n_levels, convert_to_full_arrays=False):
