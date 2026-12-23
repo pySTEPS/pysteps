@@ -11,6 +11,7 @@ Implementation of the STEPS stochastic nowcasting method as described in
     forecast
 """
 
+import logging
 import time
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -32,12 +33,15 @@ from pysteps.timeseries import autoregression, correlation
 from pysteps.utils.check_norain import check_norain, check_previous_radar_obs
 from pysteps.xarray_helpers import convert_output_to_xarray_dataset
 
+_logger = logging.getLogger(__name__)
+
 try:
     import dask
 
     DASK_IMPORTED = True
 except ImportError:
     DASK_IMPORTED = False
+    _logger.debug("The module dask is not available and will not be used.")
 
 
 @dataclass(frozen=True)
@@ -444,7 +448,7 @@ class StepsNowcaster:
         state = self.__return_state_dict()
         params = self.__return_params_dict(precip)
 
-        print("Starting nowcast computation.")
+        _logger.info("Starting nowcast computation.")
 
         # Run the nowcast main loop
         self.__state.precip_forecast = nowcast_main_loop(
@@ -557,60 +561,63 @@ class StepsNowcaster:
         else:
             self.__params.mask_kwargs = deepcopy(self.__config.mask_kwargs)
 
-        print("Inputs validated and initialized successfully.")
+        _logger.info("Inputs validated and initialized successfully.")
 
     def __print_forecast_info(self):
         """
         Print information about the forecast setup, including inputs, methods, and parameters.
         """
-        print("Computing STEPS nowcast")
-        print("-----------------------")
-        print("")
+        _logger.info("Computing STEPS nowcast")
+        _logger.info("-----------------------")
+        _logger.info("")
 
-        print("Inputs")
-        print("------")
-        print(
-            f"input dimensions: {self.__state.precip.shape[1]}x{self.__state.precip.shape[2]}"
+        _logger.info("Inputs")
+        _logger.info("------")
+        _logger.info(
+            "input dimensions: %sx%s",
+            self.__state.precip.shape[1],
+            self.__state.precip.shape[2],
         )
         if self.__config.kmperpixel is not None:
-            print(f"km/pixel:         {self.__config.kmperpixel}")
+            _logger.info("km/pixel:         %s", self.__config.kmperpixel)
         if self.__config.timestep is not None:
-            print(f"time step:        {self.__config.timestep} minutes")
-        print("")
+            _logger.info("time step:        %s minutes", self.__config.timestep)
+        _logger.info("")
 
-        print("Methods")
-        print("-------")
-        print(f"extrapolation:          {self.__config.extrapolation_method}")
-        print(f"bandpass filter:        {self.__config.bandpass_filter_method}")
-        print(f"decomposition:          {self.__config.decomposition_method}")
-        print(f"noise generator:        {self.__config.noise_method}")
-        print(
-            "noise adjustment:       {}".format(
-                ("yes" if self.__config.noise_stddev_adj else "no")
-            )
+        _logger.info("Methods")
+        _logger.info("-------")
+        _logger.info("extrapolation:          %s", self.__config.extrapolation_method)
+        _logger.info("bandpass filter:        %s", self.__config.bandpass_filter_method)
+        _logger.info("decomposition:          %s", self.__config.decomposition_method)
+        _logger.info("noise generator:        %s", self.__config.noise_method)
+        _logger.info(
+            "noise adjustment:       %s",
+            "yes" if self.__config.noise_stddev_adj else "no",
         )
-        print(f"velocity perturbator:   {self.__config.velocity_perturbation_method}")
-        print(
-            "conditional statistics: {}".format(
-                ("yes" if self.__config.conditional else "no")
-            )
+        _logger.info(
+            "velocity perturbator:   %s",
+            self.__config.velocity_perturbation_method,
         )
-        print(f"precip. mask method:    {self.__config.mask_method}")
-        print(f"probability matching:   {self.__config.probmatching_method}")
-        print(f"FFT method:             {self.__config.fft_method}")
-        print(f"domain:                 {self.__config.domain}")
-        print("")
+        _logger.info(
+            "conditional statistics: %s",
+            "yes" if self.__config.conditional else "no",
+        )
+        _logger.info("precip. mask method:    %s", self.__config.mask_method)
+        _logger.info("probability matching:   %s", self.__config.probmatching_method)
+        _logger.info("FFT method:             %s", self.__config.fft_method)
+        _logger.info("domain:                 %s", self.__config.domain)
+        _logger.info("")
 
-        print("Parameters")
-        print("----------")
+        _logger.info("Parameters")
+        _logger.info("----------")
         if isinstance(self.__time_steps, int):
-            print(f"number of time steps:     {self.__time_steps}")
+            _logger.info("number of time steps:     %s", self.__time_steps)
         else:
-            print(f"time steps:               {self.__time_steps}")
-        print(f"ensemble size:            {self.__config.n_ens_members}")
-        print(f"parallel threads:         {self.__config.num_workers}")
-        print(f"number of cascade levels: {self.__config.n_cascade_levels}")
-        print(f"order of the AR(p) model: {self.__config.ar_order}")
+            _logger.info("time steps:               %s", self.__time_steps)
+        _logger.info("ensemble size:            %s", self.__config.n_ens_members)
+        _logger.info("parallel threads:         %s", self.__config.num_workers)
+        _logger.info("number of cascade levels: %s", self.__config.n_cascade_levels)
+        _logger.info("order of the AR(p) model: %s", self.__config.ar_order)
 
         if self.__config.velocity_perturbation_method == "bps":
             self.__params.velocity_perturbation_parallel = (
@@ -623,15 +630,24 @@ class StepsNowcaster:
                     "p_perp", noise.motion.get_default_params_bps_perp()
                 )
             )
-            print(
-                f"velocity perturbations, parallel:      {self.__params.velocity_perturbation_parallel[0]},{self.__params.velocity_perturbation_parallel[1]},{self.__params.velocity_perturbation_parallel[2]}"
+            _logger.info(
+                "velocity perturbations, parallel:      %s,%s,%s",
+                self.__params.velocity_perturbation_parallel[0],
+                self.__params.velocity_perturbation_parallel[1],
+                self.__params.velocity_perturbation_parallel[2],
             )
-            print(
-                f"velocity perturbations, perpendicular: {self.__params.velocity_perturbation_perpendicular[0]},{self.__params.velocity_perturbation_perpendicular[1]},{self.__params.velocity_perturbation_perpendicular[2]}"
+            _logger.info(
+                "velocity perturbations, perpendicular: %s,%s,%s",
+                self.__params.velocity_perturbation_perpendicular[0],
+                self.__params.velocity_perturbation_perpendicular[1],
+                self.__params.velocity_perturbation_perpendicular[2],
             )
 
         if self.__config.precip_threshold is not None:
-            print(f"precip. intensity threshold: {self.__config.precip_threshold}")
+            _logger.info(
+                "precip. intensity threshold: %s",
+                self.__config.precip_threshold,
+            )
 
     def __initialize_nowcast_components(self):
         """
@@ -682,7 +698,7 @@ class StepsNowcaster:
             ]
         )
 
-        print("Nowcast components initialized successfully.")
+        _logger.info("Nowcast components initialized successfully.")
 
     def __perform_extrapolation(self):
         """
@@ -739,7 +755,7 @@ class StepsNowcaster:
                 + [self.__state.precip[-1, :, :]]
             )
 
-        print("Extrapolation complete and precipitation fields aligned.")
+        _logger.info("Extrapolation complete and precipitation fields aligned.")
 
     def __apply_noise_and_ar_model(self):
         """
@@ -771,7 +787,7 @@ class StepsNowcaster:
 
             # Handle noise standard deviation adjustments if necessary
             if self.__config.noise_stddev_adj == "auto":
-                print("Computing noise adjustment coefficients... ", end="", flush=True)
+                _logger.info("Computing noise adjustment coefficients... ")
                 if self.__config.measure_time:
                     starttime = time.time()
 
@@ -801,7 +817,7 @@ class StepsNowcaster:
                         "Noise adjustment coefficient computation", starttime
                     )
                 else:
-                    print("done.")
+                    _logger.info("done.")
 
             elif self.__config.noise_stddev_adj == "fixed":
                 # Set fixed noise adjustment coefficients
@@ -818,8 +834,9 @@ class StepsNowcaster:
 
             if self.__config.noise_stddev_adj is not None:
                 # Print noise std deviation coefficients if adjustments were made
-                print(
-                    f"noise std. dev. coeffs:   {str(self.__params.noise_std_coefficients)}"
+                _logger.info(
+                    "noise std. dev. coeffs:   %s",
+                    str(self.__params.noise_std_coefficients),
                 )
 
         else:
@@ -922,7 +939,7 @@ class StepsNowcaster:
         else:
             self.__state.random_generator_precip = None
             self.__state.random_generator_motion = None
-        print("AR model and noise applied to precipitation cascades.")
+        _logger.info("AR model and noise applied to precipitation cascades.")
 
     def __initialize_velocity_perturbations(self):
         """
@@ -956,7 +973,7 @@ class StepsNowcaster:
                 )
         else:
             self.__state.velocity_perturbations = None
-        print("Velocity perturbations initialized successfully.")
+        _logger.info("Velocity perturbations initialized successfully.")
 
     def __initialize_precipitation_mask(self):
         """
@@ -1020,7 +1037,7 @@ class StepsNowcaster:
                 self.__state.precip_cascades[0][i].copy()
                 for i in range(self.__config.n_cascade_levels)
             ]
-        print("Precipitation mask initialized successfully.")
+        _logger.info("Precipitation mask initialized successfully.")
 
     def __initialize_fft_objects(self):
         """
@@ -1032,7 +1049,7 @@ class StepsNowcaster:
                 self.__config.fft_method, shape=self.__state.precip.shape[1:]
             )
             self.__state.fft_objs.append(fft_obj)
-        print("FFT objects initialized successfully.")
+        _logger.info("FFT objects initialized successfully.")
 
     def __return_state_dict(self):
         """
@@ -1272,7 +1289,7 @@ class StepsNowcaster:
         """
         if self.__config.measure_time:
             elapsed_time = time.time() - start_time
-            print(f"{label} took {elapsed_time:.2f} seconds.")
+            _logger.info("%s took %.2f seconds.", label, elapsed_time)
             return elapsed_time
         return None
 

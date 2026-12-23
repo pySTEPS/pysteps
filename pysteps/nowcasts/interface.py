@@ -31,6 +31,7 @@ The time step of the output is taken from the inputs.
     get_method
 """
 
+import logging
 from functools import partial
 
 from pysteps.nowcasts import (
@@ -42,6 +43,8 @@ from pysteps.nowcasts import (
     sseps,
     steps,
 )
+
+_logger = logging.getLogger(__name__)
 
 eulerian_persistence = partial(extrapolation.forecast, extrap_method="eulerian")
 

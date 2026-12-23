@@ -10,6 +10,7 @@ Implementation of the S-PROG method described in :cite:`Seed2003`
     forecast
 """
 
+import logging
 import time
 
 import numpy as np
@@ -23,12 +24,15 @@ from pysteps.timeseries import autoregression, correlation
 from pysteps.utils.check_norain import check_norain
 from pysteps.xarray_helpers import convert_output_to_xarray_dataset
 
+_logger = logging.getLogger(__name__)
+
 try:
     import dask
 
     DASK_IMPORTED = True
 except ImportError:
     DASK_IMPORTED = False
+    _logger.debug("The module dask is not available and will not be used.")
 
 
 def forecast(
@@ -160,36 +164,36 @@ def forecast(
     if precip_thr is None:
         raise ValueError("precip_thr required but not specified")
 
-    print("Computing S-PROG nowcast")
-    print("------------------------")
-    print("")
+    _logger.info("Computing S-PROG nowcast")
+    _logger.info("------------------------")
+    _logger.info("")
 
-    print("Inputs")
-    print("------")
-    print(f"input dimensions: {precip.shape[1]}x{precip.shape[2]}")
-    print("")
+    _logger.info("Inputs")
+    _logger.info("------")
+    _logger.info("input dimensions: %sx%s", precip.shape[1], precip.shape[2])
+    _logger.info("")
 
-    print("Methods")
-    print("-------")
-    print(f"extrapolation:          {extrap_method}")
-    print(f"bandpass filter:        {bandpass_filter_method}")
-    print(f"decomposition:          {decomp_method}")
-    print("conditional statistics: {}".format("yes" if conditional else "no"))
-    print(f"probability matching:   {probmatching_method}")
-    print(f"FFT method:             {fft_method}")
-    print(f"domain:                 {domain}")
-    print("")
+    _logger.info("Methods")
+    _logger.info("-------")
+    _logger.info("extrapolation:          %s", extrap_method)
+    _logger.info("bandpass filter:        %s", bandpass_filter_method)
+    _logger.info("decomposition:          %s", decomp_method)
+    _logger.info("conditional statistics: %s", "yes" if conditional else "no")
+    _logger.info("probability matching:   %s", probmatching_method)
+    _logger.info("FFT method:             %s", fft_method)
+    _logger.info("domain:                 %s", domain)
+    _logger.info("")
 
-    print("Parameters")
-    print("----------")
+    _logger.info("Parameters")
+    _logger.info("----------")
     if isinstance(timesteps, int):
-        print(f"number of time steps:     {timesteps}")
+        _logger.info("number of time steps:     %s", timesteps)
     else:
-        print(f"time steps:               {timesteps}")
-    print(f"parallel threads:         {num_workers}")
-    print(f"number of cascade levels: {n_cascade_levels}")
-    print(f"order of the AR(p) model: {ar_order}")
-    print(f"precip. intensity threshold: {precip_thr}")
+        _logger.info("time steps:               %s", timesteps)
+    _logger.info("parallel threads:         %s", num_workers)
+    _logger.info("number of cascade levels: %s", n_cascade_levels)
+    _logger.info("order of the AR(p) model: %s", ar_order)
+    _logger.info("precip. intensity threshold: %s", precip_thr)
 
     if measure_time:
         starttime_init = time.time()
@@ -341,7 +345,7 @@ def forecast(
 
     precip = precip[-1, :, :]
 
-    print("Starting nowcast computation.")
+    _logger.info("Starting nowcast computation.")
 
     state = {"precip_cascades": precip_cascades, "precip_decomp": precip_decomp}
     params = {

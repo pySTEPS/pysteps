@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import stat
 import sys
@@ -26,6 +27,8 @@ from . import (
 )
 from . import verification as vf
 from . import visualization as plt
+
+_logger = logging.getLogger(__name__)
 
 
 def _get_config_file_schema():
@@ -214,6 +217,71 @@ def load_config_file(params_file=None, verbose=False, dryrun=False):
 
     return _rcparams
 
+
+def _ensure_handler():
+    """
+    The first time this function is called, attach a `StreamHandler` using the
+    same format as `logging.basicConfig` to the Matplotlib root logger.
+
+    Return this handler every time this function is called.
+    """
+    global _logger
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    _logger.addHandler(handler)
+    return handler
+
+
+# TODO: determine if we want basic logging (exact copy of current print statement)
+# or if we want more informative logs including time stamps and log levels
+# def _ensure_handler():
+#     """
+#     Attach a StreamHandler with a custom logging format.
+#     Reuse the handler if it already exists.
+#     """
+#     global _logger
+
+#     if not hasattr(_ensure_handler, "_handler"):
+#         handler = logging.StreamHandler(sys.stderr)
+
+#         formatter = logging.Formatter(
+#             fmt="%(asctime)s.%(msecs)03d %(levelname)s %(name)s: %(message)s",
+#             datefmt="%H:%M:%S",
+#         )
+
+#         handler.setFormatter(formatter)
+#         _logger.addHandler(handler)
+
+#         _ensure_handler._handler = handler
+
+#     return _ensure_handler._handler
+
+
+def set_loglevel(level):
+    """
+    Sets the root logger and root logger handler level, creating
+    the handler if it does not exist yet.
+
+    Typically, one should call ``set_loglevel("info")`` or
+    ``set_loglevel("debug")`` to get additional debugging information.
+
+    Parameters
+    ----------
+    level : {"notset", "debug", "info", "warning", "error", "critical"}
+        The log level of the handler.
+
+    Notes
+    -----
+    The first time this function is called, an additional handler is attached
+    to root handler; this handler is reused every time and this
+    function simply manipulates the logger and handler's level.
+    """
+    _logger.setLevel(level.upper())
+    _ensure_handler().setLevel(level.upper())
+
+
+# Default level
+set_loglevel("info")
 
 # Load default configuration
 load_config_file()

@@ -37,11 +37,14 @@ the short-space Fourier transform (SSFT) methodology developed in
     forecast
 """
 
+import logging
 import time
 import warnings
 
 from pysteps.utils.check_norain import check_norain
 from pysteps.xarray_helpers import convert_output_to_xarray_dataset
+
+_logger = logging.getLogger(__name__)
 
 try:
     import dask
@@ -49,6 +52,8 @@ try:
     DASK_IMPORTED = True
 except ImportError:
     DASK_IMPORTED = False
+    _logger.debug("The module dask is not available and will not be used.")
+
 import numpy as np
 import xarray as xr
 from scipy import optimize as opt
@@ -247,41 +252,41 @@ def forecast(
         if vel_pert_kwargs is None:
             vel_pert_kwargs = dict()
 
-    print("Computing LINDA nowcast")
-    print("-----------------------")
-    print("")
+    _logger.info("Computing LINDA nowcast")
+    _logger.info("-----------------------")
+    _logger.info("")
 
-    print("Inputs")
-    print("------")
-    print(f"dimensions:           {precip.shape[1]}x{precip.shape[2]}")
-    print(f"number of time steps: {precip.shape[0]}")
-    print("")
+    _logger.info("Inputs")
+    _logger.info("------")
+    _logger.info("dimensions:           %sx%s", precip.shape[1], precip.shape[2])
+    _logger.info("number of time steps: %s", precip.shape[0])
+    _logger.info("")
 
-    print("Methods")
-    print("-------")
+    _logger.info("Methods")
+    _logger.info("-------")
     nowcast_type = "ensemble" if add_perturbations else "deterministic"
-    print(f"nowcast type:         {nowcast_type}")
-    print(f"feature detector:     {feature_method}")
-    print(f"extrapolator:         {extrap_method}")
-    print(f"kernel type:          {kernel_type}")
+    _logger.info("nowcast type:         %s", nowcast_type)
+    _logger.info("feature detector:     %s", feature_method)
+    _logger.info("extrapolator:         %s", extrap_method)
+    _logger.info("kernel type:          %s", kernel_type)
     if add_perturbations and vel_pert_method is not None:
-        print(f"velocity perturbator: {vel_pert_method}")
-    print("")
+        _logger.info("velocity perturbator: %s", vel_pert_method)
+    _logger.info("")
 
-    print("Parameters")
-    print("----------")
+    _logger.info("Parameters")
+    _logger.info("----------")
     if isinstance(timesteps, int):
-        print(f"number of time steps:     {timesteps}")
+        _logger.info("number of time steps:     %s", timesteps)
     else:
-        print(f"time steps:               {timesteps}")
-    print(f"ARI model order:            {ari_order}")
-    print(f"localization window radius: {localization_window_radius}")
+        _logger.info("time steps:               %s", timesteps)
+    _logger.info("ARI model order:            %s", ari_order)
+    _logger.info("localization window radius: %s", localization_window_radius)
     if add_perturbations:
-        print(f"error dist. window radius:  {errdist_window_radius}")
-        print(f"error ACF window radius:    {acf_window_radius}")
-        print(f"ensemble size:              {n_ens_members}")
-        print(f"parallel workers:           {num_workers}")
-        print(f"seed:                       {seed}")
+        _logger.info("error dist. window radius:  %s", errdist_window_radius)
+        _logger.info("error ACF window radius:    %s", acf_window_radius)
+        _logger.info("ensemble size:              %s", n_ens_members)
+        _logger.info("parallel workers:           %s", num_workers)
+        _logger.info("seed:                       %s", seed)
         if vel_pert_method == "bps":
             vp_par = vel_pert_kwargs.get(
                 "p_par", noise.motion.get_default_params_bps_par()
@@ -289,11 +294,17 @@ def forecast(
             vp_perp = vel_pert_kwargs.get(
                 "p_perp", noise.motion.get_default_params_bps_perp()
             )
-            print(
-                f"velocity perturbations, parallel:      {vp_par[0]:.2f}, {vp_par[1]:.2f}, {vp_par[2]:.2f}"
+            _logger.info(
+                "velocity perturbations, parallel:      %.2f, %.2f, %.2f",
+                vp_par[0],
+                vp_par[1],
+                vp_par[2],
             )
-            print(
-                f"velocity perturbations, perpendicular: {vp_perp[0]:.2f}, {vp_perp[1]:.2f}, {vp_perp[2]:.2f}"
+            _logger.info(
+                "velocity perturbations, perpendicular: %.2f, %.2f, %.2f",
+                vp_perp[0],
+                vp_perp[1],
+                vp_perp[2],
             )
             vel_pert_kwargs = vel_pert_kwargs.copy()
             vel_pert_kwargs["vp_par"] = vp_par
@@ -773,7 +784,7 @@ def _estimate_perturbation_params(
 
     feature_coords = forecast_gen["feature_coords"]
 
-    print("Estimating perturbation parameters... ", end="", flush=True)
+    _logger.info("Estimating perturbation parameters... ")
 
     if measure_time:
         starttime = time.time()
@@ -864,9 +875,9 @@ def _estimate_perturbation_params(
     pert_gen["weights"] = weights / np.sum(weights, axis=0)
 
     if measure_time:
-        print(f"{time.time() - starttime:.2f} seconds.")
+        _logger.info("%.2f seconds.", time.time() - starttime)
     else:
-        print("done.")
+        _logger.info("done.")
 
     return pert_gen
 
@@ -1118,14 +1129,17 @@ def _linda_deterministic_init(
         feature_coords = np.fliplr(feature_detector(precip_, **feature_kwargs)[:, :2])
 
         feature_type = "blobs" if feature_method == "blob" else "corners"
-        print("")
-        print("Detecting features... ", end="", flush=True)
+        _logger.info("")
+        _logger.info("Detecting features... ")
         if measure_time:
-            print(
-                f"found {feature_coords.shape[0]} {feature_type} in {time.time() - starttime:.2f} seconds."
+            _logger.info(
+                "found %s %s in %.2f seconds.",
+                feature_coords.shape[0],
+                feature_type,
+                time.time() - starttime,
             )
         else:
-            print(f"found {feature_coords.shape[0]} {feature_type}.")
+            _logger.info("found %s %s.", feature_coords.shape[0], feature_type)
 
         if len(feature_coords) == 0:
             raise ValueError(
@@ -1164,7 +1178,7 @@ def _linda_deterministic_init(
     if DASK_IMPORTED and num_workers > 1:
         res = []
 
-    print("Transforming to Lagrangian coordinates... ", end="", flush=True)
+    _logger.info("Transforming to Lagrangian coordinates... ")
 
     if measure_time:
         starttime = time.time()
@@ -1180,9 +1194,9 @@ def _linda_deterministic_init(
     precip_lagr[-1] = precip[-1]
 
     if measure_time:
-        print(f"{time.time() - starttime:.2f} seconds.")
+        _logger.info("%.2f seconds.", time.time() - starttime)
     else:
-        print("done.")
+        _logger.info("done.")
 
     # compute advection mask and set nan to pixels, where one or more of the
     # advected input fields has a nan value
@@ -1197,7 +1211,7 @@ def _linda_deterministic_init(
     # estimate parameters of the deterministic model (i.e. the convolution and
     # the ARI process)
 
-    print("Estimating the first convolution kernel... ", end="", flush=True)
+    _logger.info("Estimating the first convolution kernel... ")
 
     if measure_time:
         starttime = time.time()
@@ -1221,9 +1235,9 @@ def _linda_deterministic_init(
     forecast_gen["kernels_1"] = kernels_1
 
     if measure_time:
-        print(f"{time.time() - starttime:.2f} seconds.")
+        _logger.info("%.2f seconds.", time.time() - starttime)
     else:
-        print("done.")
+        _logger.info("done.")
 
     # compute convolved difference fields
     precip_lagr_diff_c = precip_lagr_diff[:-1].copy()
@@ -1235,7 +1249,7 @@ def _linda_deterministic_init(
                 interp_weights,
             )
 
-    print("Estimating the ARI(p,1) parameters... ", end="", flush=True)
+    _logger.info("Estimating the ARI(p,1) parameters... ")
 
     if measure_time:
         starttime = time.time()
@@ -1267,16 +1281,16 @@ def _linda_deterministic_init(
     forecast_gen["psi"] = psi
 
     if measure_time:
-        print(f"{time.time() - starttime:.2f} seconds.")
+        _logger.info("%.2f seconds.", time.time() - starttime)
     else:
-        print("done.")
+        _logger.info("done.")
 
     # apply the ARI(p,1) model and integrate the differences
     precip_lagr_diff_c = _iterate_ar_model(precip_lagr_diff_c, psi)
     precip_forecast = precip_lagr[-2] + precip_lagr_diff_c[-1]
     precip_forecast[precip_forecast < 0.0] = 0.0
 
-    print("Estimating the second convolution kernel... ", end="", flush=True)
+    _logger.info("Estimating the second convolution kernel... ")
 
     if measure_time:
         starttime = time.time()
@@ -1294,9 +1308,9 @@ def _linda_deterministic_init(
     forecast_gen["kernels_2"] = kernels_2
 
     if measure_time:
-        print(f"{time.time() - starttime:.2f} seconds.")
+        _logger.info("%.2f seconds.", time.time() - starttime)
     else:
-        print("done.")
+        _logger.info("done.")
 
     if measure_time:
         return forecast_gen, precip_lagr_diff, time.time() - starttime_init
@@ -1325,7 +1339,7 @@ def _linda_perturbation_init(
     if measure_time:
         starttime = time.time()
 
-    print("Estimating forecast errors... ", end="", flush=True)
+    _logger.info("Estimating forecast errors... ")
 
     forecast_gen = forecast_gen.copy()
     forecast_gen["add_perturbations"] = False
@@ -1361,9 +1375,9 @@ def _linda_perturbation_init(
     err[~mask] = np.nan
 
     if measure_time:
-        print(f"{time.time() - starttime:.2f} seconds.")
+        _logger.info("%.2f seconds.", time.time() - starttime)
     else:
-        print("done.")
+        _logger.info("done.")
 
     pert_gen = _estimate_perturbation_params(
         err,

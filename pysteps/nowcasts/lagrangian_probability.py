@@ -11,11 +11,15 @@ described in :cite:`GZ2004`.
     forecast
 """
 
+import logging
+
 import numpy as np
 import xarray as xr
 from scipy.signal import convolve
 
 from pysteps.nowcasts import extrapolation
+
+_logger = logging.getLogger(__name__)
 
 
 def forecast(

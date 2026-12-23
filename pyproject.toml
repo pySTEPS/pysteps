@@ -38,6 +38,7 @@ dependencies = [
     "pandas",
     "pillow",
     "pyproj",
+    "pysteps-nwp-importers[pygrib]>=2.0.0",
     "scipy",
     "xarray",
 ]
