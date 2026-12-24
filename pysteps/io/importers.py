@@ -1349,7 +1349,9 @@ def _read_mch_hdf5_what_group(whatgrp):
     return qty, gain, offset, nodata, undetect
 
 
-def import_mch_metranet(filename, product, unit, accutime):
+def import_mch_metranet(
+    filename, product, unit, accutime, fillna=np.nan, dtype="double"
+):
     """
     Import a 8-bit bin radar reflectivity composite from the MeteoSwiss
     archive.
@@ -2138,7 +2140,7 @@ def import_dwd_radolan(filename, product_name, fillna=np.nan, dtype="double"):
 
     # Apply scaling and handle missing data
     if product in product_cat1:
-        data[data >= 249] = np.nan
+        no_data_mask = data >= 249
         data = data / 2.0 + no_echo_value
     elif product in product_cat2:
         data, no_data_mask = _identify_info_bits(data)
@@ -2157,7 +2159,19 @@ def import_dwd_radolan(filename, product_name, fillna=np.nan, dtype="double"):
     geodata = _import_dwd_geodata(product_name, dims)
     metadata = geodata
 
-    precip = _postprocess_precip(precip, fillna, dtype)
+    # The products of the second category contain precipitation depths, the
+    # other ones reflectivities. The header gives the accumulation time ("INT",
+    # in minutes).
+    unit = "mm" if product in product_cat2 else "dBZ"
+    metadata["institution"] = "Deutscher Wetterdienst"
+    metadata["accutime"] = float(header.split("INT")[1][:4])
+    metadata["unit"] = unit
+    if unit == "dBZ":
+        metadata["transform"] = "dB"
+    metadata["zerovalue"] = np.nanmin(data)
+    metadata["threshold"] = _get_threshold_value(data)
+
+    precip = _postprocess_precip(data, fillna, dtype)
 
     return convert_input_to_xarray_dataset(precip, None, metadata)
 
