@@ -338,6 +338,12 @@ def det_cont_fct_accum(err, pred, obs):
         obs[~idx] = np.nan
         pred[~idx] = np.nan
 
+    # use only the points where both pred and obs are valid, otherwise their means
+    # and variances would be computed over different points
+    idx = np.logical_or(np.isnan(pred), np.isnan(obs))
+    pred = np.where(idx, np.nan, pred)
+    obs = np.where(idx, np.nan, obs)
+
     # add dummy axis in case integration is not required
     if np.max(axis) < 0:
         pred = pred[None, :]

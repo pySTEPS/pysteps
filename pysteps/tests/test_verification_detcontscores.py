@@ -5,6 +5,11 @@ import pytest
 from numpy.testing import assert_array_almost_equal
 
 from pysteps.verification import det_cont_fct
+from pysteps.verification.detcontscores import (
+    det_cont_fct_accum,
+    det_cont_fct_compute,
+    det_cont_fct_init,
+)
 
 # CREATE A DATASET TO MATCH
 # EXAMPLES IN
@@ -148,3 +153,58 @@ def test_det_cont_fct(pred, obs, scores, axis, conditioning, expected):
     assert_array_almost_equal(
         list(det_cont_fct(pred, obs, scores, axis, conditioning).values()), expected
     )
+
+
+nan_scores = ["ME", "MAE", "MSE", "NMSE", "corr_p", "beta1", "beta2", "RV", "DRMSE"]
+
+
+def _fields_with_different_nans():
+    """Two correlated fields that have missing values at different points."""
+    rng = np.random.default_rng(42)
+    obs = np.linspace(0, 10, 60).reshape(3, 20) + rng.normal(size=(3, 20))
+    pred = obs + rng.normal(size=(3, 20))
+    pred[:, :6] = np.nan
+    obs[:, 17:] = np.nan
+    return pred, obs
+
+
+@pytest.mark.parametrize("conditioning", [None, "single", "double"])
+def test_det_cont_fct_ignores_points_with_nan(conditioning):
+    """A point is ignored if either pred or obs is missing."""
+    pred, obs = _fields_with_different_nans()
+    valid = np.isfinite(pred) & np.isfinite(obs)
+
+    result = det_cont_fct(pred, obs, nan_scores, None, conditioning, 3.0)
+    expected = det_cont_fct(
+        pred[valid], obs[valid], nan_scores, None, conditioning, 3.0
+    )
+    assert list(result) == list(expected)
+    for score in expected:
+        np.testing.assert_allclose(result[score], expected[score], err_msg=score)
+
+
+def test_det_cont_fct_corr_p_with_nan():
+    """Compare with numpy, for the whole field and along an axis."""
+    pred, obs = _fields_with_different_nans()
+    valid = np.isfinite(pred) & np.isfinite(obs)
+
+    corr_p = det_cont_fct(pred, obs, "corr_p")["corr_p"]
+    np.testing.assert_allclose(corr_p, np.corrcoef(pred[valid], obs[valid])[0, 1])
+
+    corr_p = det_cont_fct(pred, obs, "corr_p", axis=1)["corr_p"]
+    expected = [np.corrcoef(p[v], o[v])[0, 1] for p, o, v in zip(pred, obs, valid)]
+    np.testing.assert_allclose(corr_p, expected)
+
+
+def test_det_cont_fct_accum_with_nan():
+    """Missing values must not change the scores when fields are accumulated."""
+    pred, obs = _fields_with_different_nans()
+    valid = np.isfinite(pred) & np.isfinite(obs)
+
+    err = det_cont_fct_init()
+    for pred_, obs_ in zip(pred, obs):
+        det_cont_fct_accum(err, pred_, obs_)
+    result = det_cont_fct_compute(err, nan_scores)
+    expected = det_cont_fct(pred[valid], obs[valid], nan_scores)
+    for score in expected:
+        np.testing.assert_allclose(result[score], expected[score], err_msg=score)
