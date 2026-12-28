@@ -13,10 +13,12 @@ Generate rainfall time series from estimated or prescribed parameters.
 
 from collections.abc import Mapping
 from copy import deepcopy
+from math import ulp
 
 import numpy as np
 import xarray as xr
 from scipy.ndimage import gaussian_filter
+from scipy.special import ndtri
 
 from pysteps import motion
 from pysteps.cascade.bandpass_filters import filter_gaussian
@@ -119,12 +121,21 @@ def _estimation_settings(settings, threshold, n_levels):
         if key not in (
             "reference_levels",
             "reference_time",
+            "maximum_rain_rate",
             "beta_1_bounds",
             "correlation_time_bounds",
         ):
             settings[key] = _finite(key, settings[key])
     for key in ("alpha", "minimum_beta_gap", "fallback_reference_time"):
         _positive(key, settings[key])
+    maximum = settings["maximum_rain_rate"]
+    if maximum is not None:
+        if isinstance(maximum, (bool, np.bool_)):
+            raise ValueError("maximum_rain_rate must be a rate in mm/h or None")
+        maximum = _positive("maximum_rain_rate", maximum)
+        if 10 * np.log10(maximum) <= threshold:
+            raise ValueError("maximum_rain_rate must exceed rain_threshold")
+        settings["maximum_rain_rate"] = maximum
     if settings["moment_distance_limit"] < 0:
         raise ValueError("moment_distance_limit must be nonnegative")
     if not 0 <= settings["low_rain_fraction"] <= 1:
@@ -207,8 +218,10 @@ def _decompose(field, bp_filter):
     return result
 
 
-def _generation_parameters(statistics, spectrum, reference_time, settings):
-    """Select intensity parameters and constrain exponents and persistence.
+def _generation_parameters(
+    statistics, spectrum, reference_time, settings, *, eps=_NOISE_DEFAULTS["eps"]
+):
+    """Select intensity parameters and constrain scale, exponents and persistence.
 
     Prefer fitted Normal parameters when close to the wet-pixel sample moments.
     For low rain fractions, replace both spectral exponents and reference time
@@ -253,6 +266,19 @@ def _generation_parameters(statistics, spectrum, reference_time, settings):
     if selected["reference_time"] <= 0:
         raise ValueError("Estimated reference_time must be positive")
     before_bounds = selected.copy()
+    maximum = settings["maximum_rain_rate"]
+    if maximum is not None:
+        # Both innovation and post-AR mapping use this upper Normal quantile.
+        # Leave room for rounding when transforming the endpoint back to mm/h.
+        upper = float(10 * np.log10(maximum))
+        location = selected["mean_db"]
+        margin = 8 * ulp(max(10.0, abs(upper), abs(location)))
+        if location >= upper - margin:
+            raise ValueError(
+                "Selected mean_db leaves no positive scale below maximum_rain_rate"
+            )
+        limit = (upper - location - margin) / ndtri(1 - eps)
+        selected["stdev_db"] = min(selected["stdev_db"], float(limit))
     selected["beta_1"] = float(np.clip(selected["beta_1"], *settings["beta_1_bounds"]))
     selected["beta_2"] = float(
         np.clip(
@@ -275,6 +301,7 @@ def _generation_parameters(statistics, spectrum, reference_time, settings):
         low_rain_fraction_fallback=low_war,
         before_safeguards=original,
         before_bounds=before_bounds,
+        stdev_scale_factor=selected["stdev_db"] / before_bounds["stdev_db"],
         bounded_parameters=[k for k in selected if selected[k] != before_bounds[k]],
     )
     return selected, audit
@@ -686,6 +713,7 @@ def forecast(
     reference_levels=(0,),
     reference_time=None,
     moment_distance_limit=0.5,
+    maximum_rain_rate=200.0,
     beta_1_bounds=(float(np.nextafter(1.25, np.inf)), 3.9),
     beta_2_max=4.0,
     minimum_beta_gap=0.1,
@@ -756,6 +784,12 @@ def forecast(
         Maximum Euclidean distance between fitted and sample intensity moments,
         normalized by the sample standard deviation (0.5). Use the fitted
         moments only when valid and within this limit.
+    maximum_rain_rate: float or None, optional
+        Upper rain rate in mm/h (default 200). Must exceed rain_threshold.
+        Reduce the selected dBR standard deviation, if needed, so the upper
+        quantile set by noise_kwargs["eps"] fits this limit at fixed mean_db.
+        Raise ValueError if the location leaves no positive scale. Use None
+        to disable this safeguard.
     beta_1_bounds: tuple of float, optional
         Lower and upper bounds for the large-scale spectral exponent, default
         (just above 1.25, 3.9).
@@ -860,6 +894,7 @@ def forecast(
             reference_levels=reference_levels,
             reference_time=reference_time,
             moment_distance_limit=moment_distance_limit,
+            maximum_rain_rate=maximum_rain_rate,
             beta_1_bounds=beta_1_bounds,
             beta_2_max=beta_2_max,
             minimum_beta_gap=minimum_beta_gap,
@@ -888,6 +923,13 @@ def forecast(
         # Temporal fallback must never mask an unavailable spatial estimate.
         estimation["low_rain_fraction"] = 0.0
     noise_settings = _noise_settings(noise_kwargs)
+    if (
+        estimation["maximum_rain_rate"] is not None
+        and not 0.5 < 1 - noise_settings["eps"] < 1
+    ):
+        raise ValueError(
+            "noise eps must give an upper probability strictly between 0.5 and 1"
+        )
     if motion_kwargs is not None and not isinstance(motion_kwargs, Mapping):
         raise ValueError("motion_kwargs must be a mapping")
     motion_settings = deepcopy(_MOTION_DEFAULTS)
@@ -1015,7 +1057,7 @@ def forecast(
     frequency, power = rapsd_logarithmic(transformed[-1])
     spectrum = fit_power_law_spectrum(frequency, power, scale_break / kmperpixel)
     parameters, safeguards = _generation_parameters(
-        statistics, spectrum, reference_time, estimation
+        statistics, spectrum, reference_time, estimation, eps=noise_settings["eps"]
     )
     if use_fallback:
         # The explicit configured scale law is not clipped to regional bounds.

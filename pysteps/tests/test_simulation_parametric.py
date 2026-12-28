@@ -81,6 +81,13 @@ def _simulate(initial, targets, **kwargs):
     return parametric.simulate(initial, **settings)
 
 
+def test_simulation_preserves_supplied_moments_above_forecast_limit(initial, targets):
+    parameters = dict(targets, mean_db=10.0, stdev_db=6.0)
+    output, diagnostics = _simulate(initial, parameters)
+    assert diagnostics["parameters"] == parameters
+    assert output.rain.values.max() > 200
+
+
 def test_prescribed_scale_law_and_output_coordinates(initial, targets):
     output, diagnostics = _simulate(initial.transpose("x", "time", "y"), targets)
     expected = 400 * (diagnostics["wavelengths_km"] / 256) ** 0.81

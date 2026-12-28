@@ -45,8 +45,8 @@ latter contains the values selected for generation.
      - Appendix A, :math:`c, \mu, \sigma`
      - The fit uses cutoff :math:`c` in dBR. Inspect ``statistics["latent_mean"]``
        and ``statistics["latent_stdev"]`` for the fitted parent Normal. The
-       distance limit determines whether ``parameters["mean_db"]`` and
-       ``parameters["stdev_db"]`` use that fit or the ordinary wet-pixel moments.
+       distance limit selects that fit or the ordinary wet-pixel moments.
+       The generation safeguard below can then reduce ``parameters["stdev_db"]``.
    * - ``kmperpixel``, ``n_cascade_levels``
      - Table 3, :math:`L_p` and :math:`K`; Eq. (2)
      - Pixel size in km and number of Gaussian bands in the decomposition.
@@ -232,6 +232,7 @@ Key                         Default                  Meaning
 ``reference_levels``        ``(0,)``                 Levels used for reference time
 ``reference_time``          None                     Optional time prior, minutes
 ``moment_distance_limit``   0.5                      Latent/ordinary selection
+``maximum_rain_rate``       200.0                    Upper wet quantile, mm/h
 ``beta_1_bounds``           (just above 1.25, 3.9)   Large-scale exponent bounds
 ``beta_2_max``              4.0                      Small-scale upper bound
 ``minimum_beta_gap``        0.1                      beta_2 >= beta_1 + gap
@@ -251,11 +252,35 @@ record the definition under ``spectral_convention``.
 Ordinary wet-pixel moments and fitted parent-Normal moments are returned
 separately in diagnostics. The latent pair is selected only if finite, with
 positive scale, and within the configured normalized Euclidean distance of
-the ordinary pair. Otherwise the ordinary pair is used. Rain fraction and
-marginal moments are not clipped to a climatology. Below the low-coverage
+the ordinary pair. Otherwise the ordinary pair is used. Below the low-coverage
 threshold, both exponents and reference time are replaced together before joint
 bounds are applied. The replacement small-scale exponent and reference time are
 medians from the Auckland archive; all three replacement values are configurable.
+
+The ``maximum_rain_rate`` safeguard applies only to ``forecast()``. Its default
+of 200 mm/h is a modelling choice. Consider the resolution and characteristics
+of the rainfall product when choosing a limit. Set ``maximum_rain_rate=None``
+to reproduce the earlier behaviour without this safeguard.
+
+The wet-pixel mapping uses an upper probability of :math:`1-\epsilon`, where
+``noise_kwargs["eps"]`` defaults to 0.001. Given a limit :math:`R_{\max}` in mm/h,
+the forecast keeps the selected dBR location :math:`\mu` and uses the scale
+
+.. math::
+
+   \sigma_{\mathrm{used}} = \min\left(\sigma,
+   \frac{10\log_{10}(R_{\max})-\mu}{\Phi^{-1}(1-\epsilon)}\right).
+
+Here :math:`\Phi^{-1}` is the standard Normal quantile function. The limit
+must exceed ``rain_threshold``. A location leaving no positive scale raises
+``ValueError``. Both the innovations and the rainfall fields after the AR update
+use the adjusted scale. No output pixels are clipped. Reducing the scale
+can lower the mean rain rate in mm/h and change exceedance probabilities.
+
+With ``return_diagnostics=True``, compare ``safeguards["before_bounds"]["stdev_db"]``
+with ``parameters["stdev_db"]``. Their applied-to-original ratio is
+``safeguards["stdev_scale_factor"]``, equal to one when no adjustment was made.
+The raw estimates remain in ``statistics``.
 
 The forecast estimates reference time from the largest cascade level by default.
 The standalone estimator averages scale-adjusted times from three levels by

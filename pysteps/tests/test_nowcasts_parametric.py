@@ -428,6 +428,12 @@ def test_unestimable_wet_input_is_not_dry(kind):
         {"n_cascade_levels": 2},
         {"alpha": 0},
         {"lower_truncation": -1},
+        {"maximum_rain_rate": 0},
+        {"maximum_rain_rate": 1.0},
+        {"maximum_rain_rate": np.nan},
+        {"maximum_rain_rate": np.inf},
+        {"maximum_rain_rate": True, "rain_threshold": 0.1},
+        {"noise_kwargs": {"eps": 1e-20}},
         {"reference_levels": (6,)},
         {"reference_levels": (0, 0)},
         {"reference_time": 0},
@@ -480,6 +486,7 @@ def test_explicit_estimation_settings_are_retained():
         reference_levels=(0, 1, 2),
         reference_time=250,
         moment_distance_limit=0.6,
+        maximum_rain_rate=150.0,
         beta_1_bounds=(1.3, 3.8),
         beta_2_max=4.2,
         minimum_beta_gap=0.2,
@@ -507,6 +514,59 @@ def test_reference_time_conflicts_with_temporal_fallback(reference):
             reference_time=200,
             temporal_fallback={"lzero": 256, "tzero": 420},
         )
+
+
+@pytest.mark.parametrize(
+    "options,maximum,eps",
+    [
+        ({}, 200.0, 0.001),
+        ({"maximum_rain_rate": 125.0, "noise_kwargs": {"eps": 0.01}}, 125.0, 0.01),
+    ],
+)
+def test_forecast_limits_wet_quantile_at_fixed_location(
+    reference, options, maximum, eps
+):
+    from statistics import NormalDist
+
+    _, arrays = reference
+    # A more intense history activates the bound without mocking the estimators.
+    rain = arrays["history_0"] * 10
+    kwargs = dict(n_ens_members=2, seed=42, return_diagnostics=True)
+    output, diag = _forecast_array(rain, arrays["velocity_0"], 2, **kwargs, **options)
+    unbounded, raw = _forecast_array(
+        rain,
+        arrays["velocity_0"],
+        2,
+        **kwargs,
+        maximum_rain_rate=None,
+        noise_kwargs=options.get("noise_kwargs"),
+    )
+    assert unbounded.max() > maximum
+    assert raw["safeguards"]["stdev_scale_factor"] == 1
+    assert diag["settings"]["estimation"]["maximum_rain_rate"] == maximum
+    audit = diag["safeguards"]
+    original = raw["parameters"]
+    assert audit["before_bounds"]["stdev_db"] == original["stdev_db"]
+    assert "stdev_db" in audit["bounded_parameters"]
+    limit = (10 * np.log10(maximum) - original["mean_db"]) / NormalDist().inv_cdf(
+        1 - eps
+    )
+    assert diag["parameters"] == {**original, "stdev_db": pytest.approx(limit)}
+    assert audit["stdev_scale_factor"] == pytest.approx(limit / original["stdev_db"])
+    assert output.max() <= maximum
+    np.testing.assert_allclose(output.max(axis=(-2, -1)), maximum, rtol=1e-12)
+
+
+def test_inactive_rain_rate_limit_is_exact_noop(reference):
+    output, diag = _call(reference, return_diagnostics=True)
+    np.testing.assert_array_equal(output, _call(reference, maximum_rain_rate=None))
+    assert "stdev_db" not in diag["safeguards"]["bounded_parameters"]
+    assert diag["safeguards"]["stdev_scale_factor"] == 1
+
+
+def test_rain_rate_limit_infeasible_at_selected_mean(reference):
+    with pytest.raises(ValueError, match="mean_db.*maximum_rain_rate"):
+        _call(reference, maximum_rain_rate=3.0)
 
 
 def test_safeguards_moment_selection_and_joint_bounds():
@@ -537,6 +597,13 @@ def test_safeguards_moment_selection_and_joint_bounds():
     statistics["latent_mean"] = np.nan
     _, audit = parametric._generation_parameters(statistics, spectrum, 200, settings)
     assert audit["moment_reason"] == "invalid_latent"
+    statistics["ordinary_stdev"] = 6.0
+    bounded, audit = parametric._generation_parameters(
+        statistics, spectrum, 200, settings
+    )
+    assert audit["moment_source"] == "ordinary"
+    assert bounded["mean_db"] == 6 and bounded["stdev_db"] < 6
+    assert statistics["ordinary_stdev"] == 6
 
 
 @pytest.mark.parametrize("invalid_pair", [[np.nan, np.nan], [1.0, 1.0], [0.2, -0.99]])
